@@ -1,6 +1,6 @@
 tunnel: {{ cloudflared_tunnel_id }}
 credentials-file: {{ cloudflared_credentials_file }}
-no-autoupdate: {{ true if cloudflared_no_autoupdate else false }}
+no-autoupdate: {{ cloudflared_no_autoupdate | lower }}
 metrics: {{ cloudflared_metrics }}
 
 ingress:
@@ -11,7 +11,13 @@ ingress:
 {% if rule.originRequest is defined %}
     originRequest:
 {% for k, v in rule.originRequest.items() %}
-      {{ k }}: {{ v | to_json }}
+{% if v is sameas true or v is sameas false %}
+      {{ k }}: {{ v | lower }}
+{% elif v is number %}
+      {{ k }}: {{ v }}
+{% else %}
+      {{ k }}: {{ v }}
+{% endif %}
 {% endfor %}
 {% endif %}
 {% else %}
