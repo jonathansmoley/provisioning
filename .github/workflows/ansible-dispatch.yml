@@ -1,0 +1,128 @@
+name: Ansible (dispatch)
+
+# Gated manual runs on the self-hosted benedict runner.
+# IMPORTANT (public repo): do NOT add pull_request/pull_request_target triggers.
+# Lint/syntax runs on GitHub-hosted runners via ansible-lint.yml.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check (default), diff, or apply"
+        required: true
+        default: check
+        type: choice
+        options: [check, diff, apply]
+      limit:
+        description: "Ansible --limit (host/group), empty = all"
+        required: false
+        default: "homelab"
+        type: string
+      tags:
+        description: "Ansible --tags (comma-separated), empty = all"
+        required: false
+        default: ""
+        type: string
+      confirm_apply:
+        description: "Type APPLY to allow mode=apply (safety latch)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ansible-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ansible:
+    name: ansible-${{ inputs.mode }}
+    # Self-hosted control node. Register with these labels on benedict.
+    runs-on: [self-hosted, linux, x64, homelab, benedict]
+    if: github.ref == refs/heads/main
+    timeout-minutes: 30
+    env:
+      ANSIBLE_FORCE_COLOR: "1"
+    steps:
+      - name: Guard apply
+        if: inputs.mode == apply && inputs.confirm_apply != APPLY
+        run: |
+          echo "Refusing apply without confirm_apply=APPLY" >&2
+          exit 1
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Render operator config (runtime only, no secrets printed)
+        shell: bash
+        env:
+          ANSIBLE_HOST: ${{ secrets.ANSIBLE_HOST }}
+          ANSIBLE_USER: ${{ secrets.ANSIBLE_USER }}
+          CADDY_PUBLIC_DOMAIN: ${{ vars.CADDY_PUBLIC_DOMAIN }}
+          CADDY_PUBLIC_BIND: ${{ vars.CADDY_PUBLIC_BIND }}
+          CADDY_PUBLIC_PORT: ${{ vars.CADDY_PUBLIC_PORT }}
+          CADDY_PUBLIC_UPSTREAM: ${{ vars.CADDY_PUBLIC_UPSTREAM }}
+          PORTFOLIO_HOST: ${{ vars.PORTFOLIO_HOST }}
+          PORTFOLIO_PORT: ${{ vars.PORTFOLIO_PORT }}
+          CADDY_INTERNAL_BIND_ADDRESSES: ${{ secrets.CADDY_INTERNAL_BIND_ADDRESSES }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p inventory group_vars
+          cat > inventory/hosts.yml <<EOF
+          all:
+            children:
+              homelab:
+                hosts:
+                  benedict:
+                    ansible_host: ${ANSIBLE_HOST}
+                    ansible_user: ${ANSIBLE_USER}
+                    ansible_connection: ssh
+          EOF
+          python3 - <<PY
+          import os, json, pathlib
+          bind = [x.strip() for x in os.environ[CADDY_INTERNAL_BIND_ADDRESSES].split(,) if x.strip()]
+          p = pathlib.Path(group_vars/homelab.yml)
+          p.write_text(
+            "---\n"
+            f"caddy_public_domain: {os.environ[CADDY_PUBLIC_DOMAIN]}\n"
+            f"caddy_public_bind: {os.environ[CADDY_PUBLIC_BIND]}\n"
+            f"caddy_public_port: {int(os.environ[CADDY_PUBLIC_PORT])}\n"
+            f"caddy_public_upstream: {os.environ[CADDY_PUBLIC_UPSTREAM]}\n"
+            "caddy_internal_bind_addresses:\n" + .join(f"  - {b}\n" for b in bind) +
+            "caddy_internal_sites:\n"
+            "  - name: ollama.internal\n    upstream: 127.0.0.1:11434\n"
+            "  - name: openbao.internal\n    upstream: 127.0.0.1:8200\n"
+            "  - name: adguard.internal\n    upstream: 127.0.0.1:3000\n"
+            f"portfolio_host: {os.environ[PORTFOLIO_HOST]}\n"
+            f"portfolio_port: {int(os.environ[PORTFOLIO_PORT])}\n"
+          )
+          PY
+
+      - name: Install Ansible
+        run: |
+          python3 -m pip install --user --upgrade ansible-core
+          ansible-galaxy collection install -r requirements.yml
+
+      - name: Ansible syntax check
+        run: ansible-playbook --syntax-check site.yml
+
+      - name: Run Ansible
+        shell: bash
+        env:
+          MODE: ${{ inputs.mode }}
+          LIMIT: ${{ inputs.limit }}
+          TAGS: ${{ inputs.tags }}
+        run: |
+          set -euo pipefail
+          args=(--diff -i inventory/hosts.yml site.yml)
+          if [ -n "${LIMIT}" ]; then args+=(--limit "${LIMIT}"); fi
+          if [ -n "${TAGS}" ]; then args+=(--tags "${TAGS}"); fi
+          case "${MODE}" in
+            check) ansible-playbook --check "${args[@]}" ;;
+            diff)  ansible-playbook --check "${args[@]}" ;;
+            apply) ansible-playbook "${args[@]}" ;;
+            *) echo "unknown mode: ${MODE}" >&2; exit 2 ;;
+          esac
