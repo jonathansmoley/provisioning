@@ -1,0 +1,12 @@
+---
+- name: Restart the portfolio service
+  ansible.builtin.systemd:
+    name: "{{ portfolio_service_name }}"
+    state: restarted
+    daemon_reload: true
+  when: not ansible_check_mode
+
+- name: Reload systemd daemon
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: not ansible_check_mode

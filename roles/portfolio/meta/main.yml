@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: jonathansmoley
+  description: Portfolio Node SSR service with a memory limit and sandboxing
+  license: MIT
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Debian
+      versions:
+        - trixie
+dependencies: []

@@ -1,0 +1,27 @@
+---
+portfolio_user: portfolio
+portfolio_group: portfolio
+portfolio_root: /srv/portfolio
+portfolio_releases_dir: "{{ portfolio_root }}/releases"
+portfolio_shared_dir: "{{ portfolio_root }}/shared"
+portfolio_current_link: "{{ portfolio_root }}/current"
+portfolio_service_name: portfolio
+
+portfolio_host: 127.0.0.1
+portfolio_port: 4321
+
+# Release deploys. The host pulls the newest published release from a public
+# repository, so no GitHub credential lives on the host (decision 17).
+portfolio_repo_slug: jonathansmoley/portfolio
+portfolio_deploy_bin: /usr/local/sbin/portfolio-deploy
+# Newest releases to keep on disk, including the current one.
+portfolio_keep_releases: 3
+# Seconds to wait for the service to answer before a deploy is rolled back.
+portfolio_health_timeout: 25
+
+# Measured on the host: idle ~63 MB, ~92 MB peak under a 5000-request burst
+# once a cgroup limit is in place. Without a limit V8 grows past 300 MB and
+# does not release it, so the hard limit is what keeps the service honest.
+portfolio_memory_high: "192M"
+portfolio_memory_max: "256M"
+portfolio_node_max_old_space: 192

@@ -1,0 +1,9 @@
+---
+all:
+  children:
+    homelab:
+      hosts:
+        homelab-host:
+          # SSH alias or reachable address (kept out of git in real inventory).
+          ansible_host: homelab-host
+          ansible_user: your-user

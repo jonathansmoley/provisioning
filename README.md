@@ -1,0 +1,156 @@
+# Provisioning
+
+Ansible for the single Debian homelab host. This repository is **public-safe**:
+it contains roles/playbooks and example config only. Real operator state
+(inventory, host addresses, internal bind IPs, domains, credentials) lives in
+local gitignored files or CI secrets — never committed.
+
+## Layout
+
+```text
+ansible.cfg
+inventory/hosts.example.yml   # copy to hosts.yml (gitignored)
+group_vars/homelab.example.yml # copy to homelab.yml (gitignored)
+site.yml
+roles/caddy/             # public loopback site plus existing internal sites
+roles/portfolio/         # Node SSR service, deploy timer, memory limit, sandboxing
+requirements.yml
+.github/workflows/        # lint only; no deployment
+```
+
+- `site.yml` composes the host's roles.
+- `inventory/` holds the real host and connection details.
+- `group_vars/` holds operator state and service inputs.
+- `roles/` holds reusable implementation, not one role per package.
+- No AWX, no CI peer on the overlay, and no CI deploy to the host.
+
+## Caddy
+
+The `caddy` role captures the existing internal sites and adds the public site
+on `127.0.0.1:8080`. The internal sites keep their overlay bindings and internal
+CA. The public listener is plain HTTP on loopback and is reachable only through
+the Cloudflare Tunnel.
+
+The role validates the rendered Caddyfile before replacing the live config, then
+reloads Caddy through a handler. It does not touch Cloudflare DNS or the Worker.
+The apex cutover belongs to homelab RB-006 after verification/rollback rehearsal.
+
+## Portfolio
+
+The `portfolio` role installs the Node SSR service: a dedicated `portfolio` user,
+`/srv/portfolio/{releases,current,shared}`, and a hardened `portfolio.service`
+bound to `127.0.0.1:4321`. The unit starts only when a release exists at
+`/srv/portfolio/current`, so it stays inactive instead of restart-looping before
+the first deploy.
+
+Memory is capped from measurement, not guesswork. On the host, idle was ~63 MB
+and a 5000-request burst at concurrency 20 peaked at ~92 MB with a cgroup limit.
+Without a limit the same burst grew past 300 MB and never released it. The unit
+sets `MemoryHigh=192M`, `MemoryMax=256M`, and a matching V8 old-space cap.
+
+This role also installs the pull-based deploy: `portfolio-deploy` plus a
+`portfolio-deploy.timer` with `Persistent=true` that checks every five minutes.
+The host pulls a self-contained tarball from a public GitHub release, so no
+GitHub credential lives on the host.
+
+The deploy flow is:
+
+1. Resolve the newest semver release tag from GitHub `releases/latest` (no JSON
+   API, no `jq`, no host credential). Releases are `vX.Y.Z` tags whose version
+   matches `portfolio/package.json`.
+2. Download `portfolio-vX.Y.Z.tar.gz` and its `.sha256`, then verify the checksum.
+3. Unpack to `releases/<version>` and confirm `dist/server/entry.mjs` exists.
+4. Atomically swap `current`, restart `portfolio`, and poll the loopback health
+   URL for up to `portfolio_health_timeout` seconds.
+5. On failure, restore the previous `current` and restart; the failed release is
+   removed. On success, prune old releases down to `portfolio_keep_releases`.
+
+Manual deploy and pinned rollback use the same script:
+
+```bash
+sudo portfolio-deploy                        # newest semver release
+sudo portfolio-deploy --tag v0.1.0           # a specific version
+sudo systemctl start portfolio-deploy.service
+journalctl -u portfolio-deploy.service -u portfolio -f
+```
+
+To seed a release by hand outside the timer (for example before CI publishes
+its first artifact):
+
+```bash
+stamp=$(date +%Y%m%d%H%M%S)
+sudo -u portfolio mkdir -p /srv/portfolio/releases/$stamp
+sudo rsync -a --exclude .git --exclude .astro ./ /srv/portfolio/releases/$stamp/
+sudo chown -R portfolio:portfolio /srv/portfolio/releases/$stamp
+sudo ln -sfn /srv/portfolio/releases/$stamp /srv/portfolio/current
+sudo systemctl restart portfolio
+```
+
+The release must contain `dist/server/entry.mjs` and its runtime dependencies.
+
+## Usage
+
+Copy the examples to local (gitignored) operator state and fill in real values:
+
+```bash
+cp inventory/hosts.example.yml inventory/hosts.yml
+cp group_vars/homelab.example.yml group_vars/homelab.yml
+# edit both files with your real host/user/addresses/domain
+```
+
+Create a local control environment:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install ansible-core ansible-lint
+ansible-galaxy collection install -r requirements.yml
+```
+
+Check syntax and behavior before changing the host:
+
+```bash
+ansible-playbook --syntax-check site.yml
+ansible-playbook --check --diff site.yml
+```
+
+Apply only after the pull request is reviewed and merged:
+
+```bash
+ansible-playbook --diff site.yml
+```
+
+## Idempotence
+
+The acceptance check is a second convergence with zero changes:
+
+```bash
+ansible-playbook site.yml
+ansible-playbook site.yml
+```
+
+The second run must report `changed=0`. A fresh-host parity check belongs in a
+disposable Debian 13 VM or container; it is not faked on the live host.
+
+## Declared absence
+
+Ansible converges; it does not reset. The repository never gets a generic
+"reset host" playbook.
+
+When a resource must be absent, declare it explicitly with `state: absent` in
+the play or role that owns it, with a comment naming the reason. Examples:
+abandoned Proxmox units, the disabled Tailscale install, dead bridges, and
+unused listeners. Absence is reviewed like any other change; it is never implied
+by omission from the inventory.
+
+## Secrets
+
+SOPS/age is the target. Until the first secret exists, keep secret placeholders
+out of Git and use a root-only file on the host only as a staging step. Never
+commit a tunnel credential, API token, private key, or decrypted variable file.
+
+For GitHub Actions or other automation, store real values as GitHub
+secrets/variables (e.g. `ANSIBLE_HOST`, `ANSIBLE_USER`, `CADDY_PUBLIC_DOMAIN`,
+internal bind addresses, tunnel IDs/tokens) and render `inventory/hosts.yml` +
+`group_vars/homelab.yml` at runtime — do not commit them. This repo ships only
+`*.example.yml`.

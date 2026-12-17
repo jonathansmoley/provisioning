@@ -1,0 +1,47 @@
+{
+	auto_https disable_redirects
+}
+
+{% for site in caddy_internal_sites %}
+https://{{ site.name }} {
+	bind {{ caddy_internal_bind_addresses | join(' ') }}
+	tls internal
+	reverse_proxy {{ site.upstream }}
+}
+
+{% endfor %}
+# Public hostname reaches this loopback listener through Cloudflare Tunnel:
+# {{ caddy_public_domain }}
+http://{{ caddy_public_domain }}:{{ caddy_public_port }} {
+	bind {{ caddy_public_bind }}
+
+	encode zstd gzip
+
+	@hashed path /_astro/*
+	header @hashed Cache-Control "{{ caddy_cache_immutable }}"
+
+	@html not path /_astro/*
+	header @html Cache-Control "{{ caddy_cache_html }}"
+
+	header {
+		?Content-Security-Policy-Report-Only "{{ caddy_csp_report_only }}"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		X-Frame-Options DENY
+		Cross-Origin-Opener-Policy same-origin
+		-Server
+		-X-Powered-By
+	}
+
+	reverse_proxy {{ caddy_public_upstream }}
+
+	log {
+		output file {{ caddy_log_dir }}/access.log {
+			roll_size 100MiB
+			roll_keep 14
+			roll_keep_for 336h
+		}
+		format json
+	}
+}

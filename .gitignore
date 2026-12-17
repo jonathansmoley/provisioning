@@ -1,0 +1,21 @@
+# Ansible control-node artifacts
+.venv/
+__pycache__/
+*.py[cod]
+*.retry
+.ansible/
+.cache/
+
+# Local operator state (never commit real values)
+group_vars/homelab.yml
+inventory/hosts.yml
+!group_vars/homelab.example.yml
+!inventory/hosts.example.yml
+
+# Local secret material
+.vault_pass
+*.agekey
+*.key
+*.pem
+*.token
+

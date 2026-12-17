@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Pull the newest published portfolio release and make it live.
+#
+# Pull-based by design: nothing pushes to this host. CI publishes a
+# self-contained tarball per version tag; this script fetches it, verifies the
+# checksum, unpacks it beside the running release, swaps the current symlink,
+# restarts the service, and rolls back automatically if the health check fails.
+#
+# Usage:
+#   portfolio-deploy                 deploy the newest non-prerelease release
+#   portfolio-deploy --tag vX.Y.Z    deploy a specific version (manual rollback
+#                                    or a pinned re-deploy)
+set -euo pipefail
+
+REPO="{{ portfolio_repo_slug }}"
+RELEASES="{{ portfolio_releases_dir }}"
+CURRENT="{{ portfolio_current_link }}"
+SERVICE="{{ portfolio_service_name }}"
+HEALTH_URL="http://{{ portfolio_host }}:{{ portfolio_port }}/"
+OWNER="{{ portfolio_user }}:{{ portfolio_group }}"
+KEEP="{{ portfolio_keep_releases }}"
+HEALTH_TIMEOUT="{{ portfolio_health_timeout }}"
+
+log() { printf '%s portfolio-deploy: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2; }
+die() { log "error: $*"; exit 1; }
+
+healthy() {
+    local i
+    for i in $(seq 1 "$HEALTH_TIMEOUT"); do
+        if curl -fs --max-time 2 -o /dev/null "$HEALTH_URL"; then
+            return 0
+        fi
+        sleep 1
+    done
+    return 1
+}
+
+# Serialize deploys: the timer and a manual run share this lock.
+exec 9>/run/portfolio-deploy.lock
+flock -n 9 || { log "another deploy is already running; skipping"; exit 0; }
+
+tag=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --tag)
+            tag="${2:-}"
+            [ -n "$tag" ] || die "--tag needs a value"
+            shift 2
+            ;;
+        -h | --help)
+            cat <<'USAGE'
+Usage: portfolio-deploy [--tag vX.Y.Z]
+
+With no arguments, deploy the newest non-prerelease GitHub release.
+--tag vX.Y.Z deploys a specific version (pinned re-deploy or manual rollback).
+USAGE
+            exit 0
+            ;;
+        *)
+            die "unknown argument: $1"
+            ;;
+    esac
+done
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+if [ -n "$tag" ]; then
+    case "$tag" in
+        v[0-9]*.[0-9]*.[0-9]*) ;;
+        *) die "--tag must look like vX.Y.Z (got: $tag)" ;;
+    esac
+else
+    effective_url="$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest")" \
+        || { log "no published release yet; nothing to do"; exit 0; }
+    tag="${effective_url##*/}"
+    case "$tag" in
+        v[0-9]*.[0-9]*.[0-9]*) ;;
+        *) log "latest release tag '${tag}' is not a semver tag; nothing to do"; exit 0 ;;
+    esac
+fi
+
+version="${tag#v}"
+base="https://github.com/${REPO}/releases/download/${tag}"
+asset="portfolio-${tag}.tar.gz"
+
+if [ -L "$CURRENT" ] && [ "$(basename "$(readlink -f "$CURRENT")")" = "$version" ]; then
+    log "already on ${tag}; nothing to do"
+    exit 0
+fi
+
+log "fetching ${tag}"
+curl -fsSL "${base}/${asset}" -o "${work}/${asset}" || die "download failed: ${asset}"
+curl -fsSL "${base}/${asset}.sha256" -o "${work}/${asset}.sha256" || die "download failed: ${asset}.sha256"
+(cd "$work" && sha256sum --check --quiet "${asset}.sha256") || die "checksum verification failed for ${asset}"
+
+dest="${RELEASES}/${version}"
+staging="${RELEASES}/.staging-${version}"
+rm -rf "$staging" "$dest"
+mkdir -p "$staging"
+tar -xzf "${work}/${asset}" -C "$staging" || die "failed to unpack ${asset}"
+[ -f "${staging}/dist/server/entry.mjs" ] || die "release is missing dist/server/entry.mjs"
+chown -R "$OWNER" "$staging"
+chmod -R a+rX "$staging"
+mv -T "$staging" "$dest"
+
+prev=""
+if [ -L "$CURRENT" ]; then
+    prev="$(readlink -f "$CURRENT")"
+fi
+
+log "activating ${tag}"
+ln -s "$dest" "${CURRENT}.new"
+mv -T "${CURRENT}.new" "$CURRENT"
+systemctl restart "$SERVICE"
+
+if ! healthy; then
+    log "health check failed for ${tag}"
+    if [ -n "$prev" ] && [ -d "$prev" ]; then
+        log "rolling back to $(basename "$prev")"
+        ln -s "$prev" "${CURRENT}.new"
+        mv -T "${CURRENT}.new" "$CURRENT"
+        systemctl restart "$SERVICE"
+        if healthy; then
+            log "rollback is healthy"
+        else
+            log "rollback did not become healthy"
+        fi
+    else
+        log "no previous release to roll back to"
+    fi
+    rm -rf "$dest"
+    die "deploy of ${tag} failed its health gate; previous release restored"
+fi
+
+log "deployed ${tag}"
+
+# Prune old releases, keeping the current one plus the newest others.
+current_real="$(readlink -f "$CURRENT")"
+kept=0
+for dir in $(ls -1dt "${RELEASES}"/*/ 2>/dev/null | sed 's:/$::'); do
+    [ "$dir" = "$current_real" ] && continue
+    kept=$((kept + 1))
+    if [ "$kept" -ge "$KEEP" ]; then
+        log "pruning ${dir}"
+        rm -rf "$dir"
+    fi
+done

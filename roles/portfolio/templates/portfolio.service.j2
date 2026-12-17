@@ -1,0 +1,55 @@
+[Unit]
+Description=Portfolio site (Node SSR)
+After=network-online.target
+Wants=network-online.target
+# A release must be present at the current symlink before the service starts.
+# The release/deploy mechanism creates it; until then this stays inactive
+# instead of restart-looping.
+ConditionPathExists={{ portfolio_current_link }}/dist/server/entry.mjs
+
+[Service]
+Type=simple
+User={{ portfolio_user }}
+Group={{ portfolio_group }}
+WorkingDirectory={{ portfolio_current_link }}
+Environment=NODE_ENV=production
+Environment=HOST={{ portfolio_host }}
+Environment=PORT={{ portfolio_port }}
+Environment=NODE_OPTIONS=--max-old-space-size={{ portfolio_node_max_old_space }}
+ExecStart=/usr/bin/node {{ portfolio_current_link }}/dist/server/entry.mjs
+Restart=always
+RestartSec=2
+TimeoutStopSec=10
+KillSignal=SIGINT
+
+# Keep the process inside an honest memory budget.
+MemoryAccounting=true
+MemoryHigh={{ portfolio_memory_high }}
+MemoryMax={{ portfolio_memory_max }}
+
+# Sandboxing. The release tree is read-only at runtime; the server only needs
+# loopback networking and a private /tmp for any scratch files.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+RemoveIPC=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+# AF_NETLINK is required: the Node adapter calls os.networkInterfaces() at
+# startup, which enumerates interfaces over netlink.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

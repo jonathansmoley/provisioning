@@ -1,0 +1,14 @@
+[Unit]
+Description=Deploy the newest portfolio release
+Documentation=https://github.com/jonathansmoley/provisioning
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/portfolio-deploy
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+# Portfolio-deploy takes its own lock; a second run exits cleanly.
+TimeoutStartSec=10min

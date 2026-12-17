@@ -1,0 +1,103 @@
+---
+- name: Assert required portfolio inputs are present
+  ansible.builtin.assert:
+    that:
+      - portfolio_user | length > 0
+      - portfolio_root | length > 0
+      - portfolio_port | int > 0
+      - portfolio_memory_max | length > 0
+    fail_msg: "Define portfolio_user, portfolio_root, portfolio_port, and portfolio_memory_max."
+    quiet: true
+
+- name: Ensure the portfolio group exists
+  ansible.builtin.group:
+    name: "{{ portfolio_group }}"
+    system: true
+
+- name: Ensure the portfolio user exists
+  ansible.builtin.user:
+    name: "{{ portfolio_user }}"
+    group: "{{ portfolio_group }}"
+    system: true
+    create_home: false
+    home: "{{ portfolio_root }}"
+    shell: /usr/sbin/nologin
+    state: present
+
+- name: Ensure the portfolio release layout exists
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ portfolio_root }}"
+      owner: root
+      group: root
+      mode: "0755"
+    - path: "{{ portfolio_releases_dir }}"
+      owner: "{{ portfolio_user }}"
+      group: "{{ portfolio_group }}"
+      mode: "0755"
+    - path: "{{ portfolio_shared_dir }}"
+      owner: "{{ portfolio_user }}"
+      group: "{{ portfolio_group }}"
+      mode: "0750"
+
+- name: Template the portfolio unit
+  ansible.builtin.template:
+    src: portfolio.service.j2
+    dest: "/etc/systemd/system/{{ portfolio_service_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the portfolio service
+
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+# Skipped in check mode: the unit file is only rendered on a real run, so
+# systemd cannot find it during a dry run.
+- name: Enable the portfolio service
+  ansible.builtin.systemd:
+    name: "{{ portfolio_service_name }}"
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+- name: Install the portfolio deploy script
+  ansible.builtin.template:
+    src: portfolio-deploy.sh.j2
+    dest: "{{ portfolio_deploy_bin }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the portfolio deploy service
+  ansible.builtin.copy:
+    src: portfolio-deploy.service
+    dest: /etc/systemd/system/portfolio-deploy.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd daemon
+
+- name: Install the portfolio deploy timer
+  ansible.builtin.copy:
+    src: portfolio-deploy.timer
+    dest: /etc/systemd/system/portfolio-deploy.timer
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd daemon
+
+# The timer is enabled even in check mode? No: check mode must not mutate the
+# host, so this stays behind the same guard as the service.
+- name: Enable the portfolio deploy timer
+  ansible.builtin.systemd:
+    name: portfolio-deploy.timer
+    enabled: true
+    state: started
+  when: not ansible_check_mode

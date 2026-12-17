@@ -1,0 +1,31 @@
+---
+# Copy to group_vars/homelab.yml (gitignored) and fill in real values.
+# Keep real addresses, names, and credentials out of git.
+
+caddy_public_domain: example.com
+caddy_public_bind: 127.0.0.1
+caddy_public_port: 8080
+caddy_public_upstream: 127.0.0.1:4321
+
+# Overlay/internal bind addresses for Caddy internal sites (e.g. NetBird/VPN,
+# bridge IPs). Use only private addresses you control.
+caddy_internal_bind_addresses:
+  - 100.64.0.1
+  - 10.0.10.1
+
+caddy_internal_sites:
+  - name: ollama.internal
+    upstream: 127.0.0.1:11434
+  - name: openbao.internal
+    upstream: 127.0.0.1:8200
+  - name: adguard.internal
+    upstream: 127.0.0.1:3000
+
+portfolio_user: portfolio
+portfolio_group: portfolio
+portfolio_root: /srv/portfolio
+portfolio_host: 127.0.0.1
+portfolio_port: 4321
+portfolio_memory_high: "192M"
+portfolio_memory_max: "256M"
+portfolio_node_max_old_space: 192

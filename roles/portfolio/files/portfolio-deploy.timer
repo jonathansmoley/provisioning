@@ -1,0 +1,15 @@
+[Unit]
+Description=Poll for and deploy new portfolio releases
+
+[Timer]
+# Catch up after boot, then check every five minutes. Persistent=true makes
+# systemd run a missed check once the host comes back, so a merge that landed
+# while the host was down still deploys without a manual step.
+OnBootSec=2min
+OnCalendar=*-*-* *:0/5:00
+Persistent=true
+RandomizedDelaySec=30
+Unit=portfolio-deploy.service
+
+[Install]
+WantedBy=timers.target
