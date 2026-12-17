@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: jonathansmoley
+  role_name: cloudflared
+  description: Cloudflare Tunnel client (config/service; credentials staged out-of-band)
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions:
+        - all
+dependencies: []

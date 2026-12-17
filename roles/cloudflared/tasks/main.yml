@@ -1,0 +1,86 @@
+---
+- name: Skip cloudflared role when disabled
+  ansible.builtin.meta: end_host
+  when: not cloudflared_enabled
+
+- name: Assert required cloudflared operator state is provided
+  ansible.builtin.assert:
+    that:
+      - cloudflared_tunnel_id | length > 0
+      - cloudflared_credentials_file | length > 0
+    fail_msg: >-
+      cloudflared_tunnel_id and cloudflared_credentials_file must be set (local
+      gitignored vars / rendered secrets). Do not commit real values.
+
+- name: Install cloudflared package (unpinned)
+  ansible.builtin.apt:
+    name: "{{ cloudflared_package_name }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: cloudflared_package_version is none or (cloudflared_package_version | string | length == 0)
+
+- name: Install cloudflared package (pinned)
+  ansible.builtin.apt:
+    name: "{{ cloudflared_package_name }}={{ cloudflared_package_version }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: cloudflared_package_version is not none and (cloudflared_package_version | string | length > 0)
+
+- name: Ensure cloudflared config directory exists
+  ansible.builtin.file:
+    path: "{{ cloudflared_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Check tunnel credentials file exists (staged out-of-band)
+  ansible.builtin.stat:
+    path: "{{ cloudflared_credentials_file }}"
+  register: cloudflared_creds
+
+- name: Fail when tunnel credentials file is missing
+  ansible.builtin.assert:
+    that:
+      - cloudflared_creds.stat.exists
+    fail_msg: >-
+      Tunnel credentials file {{ cloudflared_credentials_file }} is missing.
+      Stage it root-only out-of-band (or via SOPS-rendered secret) before
+      applying. This role never writes credential contents.
+
+- name: Enforce root-only permissions on tunnel credentials file
+  ansible.builtin.file:
+    path: "{{ cloudflared_credentials_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when: cloudflared_creds.stat.exists
+
+- name: Template cloudflared config
+  ansible.builtin.template:
+    src: config.yml.j2
+    dest: "{{ cloudflared_config_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart cloudflared
+
+- name: Install cloudflared systemd unit
+  ansible.builtin.template:
+    src: cloudflared.service.j2
+    dest: "/etc/systemd/system/{{ cloudflared_service_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd daemon
+    - Restart cloudflared
+
+- name: Enable and start cloudflared
+  ansible.builtin.systemd:
+    name: "{{ cloudflared_service_name }}"
+    enabled: true
+    state: started
+  when: not ansible_check_mode

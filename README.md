@@ -14,6 +14,7 @@ group_vars/homelab.example.yml # copy to homelab.yml (gitignored)
 site.yml
 roles/caddy/             # public loopback site plus existing internal sites
 roles/portfolio/         # Node SSR service, deploy timer, memory limit, sandboxing
+roles/cloudflared/       # tunnel client (config/unit); credentials staged out-of-band
 requirements.yml
 .github/workflows/        # lint only; no deployment
 ```
@@ -142,6 +143,20 @@ the play or role that owns it, with a comment naming the reason. Examples:
 abandoned Proxmox units, the disabled Tailscale install, dead bridges, and
 unused listeners. Absence is reviewed like any other change; it is never implied
 by omission from the inventory.
+
+## Cloudflared
+
+The `cloudflared` role manages the tunnel client (package, `/etc/cloudflared/config.yml`,
+systemd unit) but **never writes tunnel credentials**. It is disabled by default
+(`cloudflared_enabled: false`) because it requires operator state:
+
+- `cloudflared_tunnel_id` and `cloudflared_credentials_file` (set in gitignored
+  vars / rendered secrets).
+- The credentials JSON staged root-only on the host (or rendered via SOPS) at
+  `cloudflared_credentials_file`. The role asserts it exists and enforces `0600`.
+
+Ingress is rendered from vars and must contain only public hostnames (no
+`*.internal`, no admin paths). Metrics bind loopback only.
 
 ## Secrets
 

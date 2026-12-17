@@ -29,3 +29,10 @@ portfolio_port: 4321
 portfolio_memory_high: "192M"
 portfolio_memory_max: "256M"
 portfolio_node_max_old_space: 192
+
+# Cloudflare Tunnel (enable only when tunnel ID + credentials are staged on host)
+cloudflared_enabled: false
+cloudflared_tunnel_id: "00000000-0000-0000-0000-000000000000"
+# credentials file is staged root-only out-of-band (or SOPS-rendered); not committed
+cloudflared_credentials_file: "/etc/cloudflared/{{ cloudflared_tunnel_id }}.json"
+cloudflared_metrics: 127.0.0.1:20241

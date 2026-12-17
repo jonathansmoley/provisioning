@@ -1,0 +1,31 @@
+---
+# cloudflared tunnel client. Public-safe: no tunnel ID/token/credentials in git.
+# Set real values in gitignored group_vars/hosts or via CI secrets rendering.
+
+# Disabled by default: requires operator-staged credentials and tunnel ID.
+cloudflared_enabled: false
+
+cloudflared_package_name: cloudflared
+# Pin a version (e.g. "2026.12.0") or leave null for latest available from apt repo.
+cloudflared_package_version: null
+
+cloudflared_service_name: cloudflared
+cloudflared_config_dir: /etc/cloudflared
+cloudflared_config_path: "{{ cloudflared_config_dir }}/config.yml"
+
+# REQUIRED when enabled (operator state). Example values only in *.example.yml.
+cloudflared_tunnel_id: ""
+# Root-only credentials JSON path on the host (staged out-of-band / SOPS target).
+cloudflared_credentials_file: "{{ cloudflared_config_dir }}/{{ cloudflared_tunnel_id }}.json"
+
+cloudflared_no_autoupdate: true
+cloudflared_metrics: 127.0.0.1:20241
+
+# Ingress rules. Keep public hostnames only; never add *.internal or admin paths.
+cloudflared_ingress:
+  - hostname: "{{ caddy_public_domain | default(example.com) }}"
+    service: "http://{{ caddy_public_bind | default(127.0.0.1) }}:{{ caddy_public_port | default(8080) }}"
+    originRequest:
+      httpHostHeader: "{{ caddy_public_domain | default(example.com) }}"
+      noTLSVerify: false
+  - service: http_status:404
