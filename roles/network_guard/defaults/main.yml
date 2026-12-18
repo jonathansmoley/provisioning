@@ -1,0 +1,15 @@
+---
+# RB-008 network guard. Public-safe: no addresses, IDs, or secrets.
+# Disabled by default; enable in gitignored group_vars when RB-008 is accepted.
+network_guard_enabled: false
+
+# Verified NetBird version. Raise only as a separate reviewed change.
+network_guard_netbird_packages:
+  - netbird
+  - netbird-ui
+network_guard_netbird_version: "0.85.0"
+network_guard_pin_priority: 1001
+
+network_guard_state_dir: /var/lib/homelab/network-deadman
+network_guard_sbin_dir: /usr/local/sbin
+network_guard_unit_dir: /etc/systemd/system

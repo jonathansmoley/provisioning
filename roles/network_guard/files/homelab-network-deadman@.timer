@@ -1,0 +1,10 @@
+[Unit]
+Description=Dead-man timer for network change %i (RB-008)
+
+[Timer]
+OnActiveSec=10min
+Unit=homelab-network-deadman@%i.service
+Persistent=false
+
+[Install]
+WantedBy=timers.target
