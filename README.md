@@ -89,6 +89,13 @@ sudo systemctl restart portfolio
 
 The release must contain `dist/server/entry.mjs` and its runtime dependencies.
 
+## Pattern / operating model
+
+See [docs/ansible-pattern.md](docs/ansible-pattern.md) for the minimum-viable
+Ansible pattern (structure, declared absence, idempotence/smoke-test plan, and
+the check/diff/apply/break-glass contract). See [docs/dispatch-runner.md](docs/dispatch-runner.md)
+for the gated dispatch workflow / self-hosted runner model.
+
 ## Usage
 
 Copy the examples to local (gitignored) operator state and fill in real values:
