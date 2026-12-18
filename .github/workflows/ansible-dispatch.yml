@@ -103,9 +103,10 @@ jobs:
 
       - name: Install Ansible
         run: |
-          python3 -m pip install --user --upgrade ansible-core
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.local/bin:$PATH"
+          python3 -m venv .venv-ansible
+          . .venv-ansible/bin/activate
+          python -m pip install --upgrade pip ansible-core
+          echo "$PWD/.venv-ansible/bin" >> "$GITHUB_PATH"
           ansible-galaxy collection install -r requirements.yml
 
       - name: Ansible syntax check
