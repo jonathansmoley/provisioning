@@ -41,19 +41,19 @@ jobs:
     name: ansible-${{ inputs.mode }}
     # Self-hosted control node. Register with these labels on benedict.
     runs-on: [self-hosted, linux, x64, homelab, benedict]
-    if: github.ref == refs/heads/main
+    if: github.ref == 'refs/heads/main'
     timeout-minutes: 30
     env:
       ANSIBLE_FORCE_COLOR: "1"
     steps:
       - name: Guard apply
-        if: inputs.mode == apply && inputs.confirm_apply != APPLY
+        if: inputs.mode == 'apply' && inputs.confirm_apply != 'APPLY'
         run: |
           echo "Refusing apply without confirm_apply=APPLY" >&2
           exit 1
 
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Render operator config (runtime only, no secrets printed)
         shell: bash
@@ -79,31 +79,33 @@ jobs:
                   benedict:
                     ansible_host: ${ANSIBLE_HOST}
                     ansible_user: ${ANSIBLE_USER}
-                    ansible_connection: ssh
+                    ansible_connection: local
           EOF
-          python3 - <<PY
-          import os, json, pathlib
-          bind = [x.strip() for x in os.environ[CADDY_INTERNAL_BIND_ADDRESSES].split(,) if x.strip()]
-          p = pathlib.Path(group_vars/homelab.yml)
+          python3 - <<'PY'
+          import os, pathlib
+          bind = [x.strip() for x in os.environ['CADDY_INTERNAL_BIND_ADDRESSES'].split(',') if x.strip()]
+          p = pathlib.Path('group_vars/homelab.yml')
           p.write_text(
-            "---\n"
-            f"caddy_public_domain: {os.environ[CADDY_PUBLIC_DOMAIN]}\n"
-            f"caddy_public_bind: {os.environ[CADDY_PUBLIC_BIND]}\n"
-            f"caddy_public_port: {int(os.environ[CADDY_PUBLIC_PORT])}\n"
-            f"caddy_public_upstream: {os.environ[CADDY_PUBLIC_UPSTREAM]}\n"
-            "caddy_internal_bind_addresses:\n" + .join(f"  - {b}\n" for b in bind) +
-            "caddy_internal_sites:\n"
-            "  - name: ollama.internal\n    upstream: 127.0.0.1:11434\n"
-            "  - name: openbao.internal\n    upstream: 127.0.0.1:8200\n"
-            "  - name: adguard.internal\n    upstream: 127.0.0.1:3000\n"
-            f"portfolio_host: {os.environ[PORTFOLIO_HOST]}\n"
-            f"portfolio_port: {int(os.environ[PORTFOLIO_PORT])}\n"
+              "---\n"
+              f"caddy_public_domain: {os.environ['CADDY_PUBLIC_DOMAIN']}\n"
+              f"caddy_public_bind: {os.environ['CADDY_PUBLIC_BIND']}\n"
+              f"caddy_public_port: {int(os.environ['CADDY_PUBLIC_PORT'])}\n"
+              f"caddy_public_upstream: {os.environ['CADDY_PUBLIC_UPSTREAM']}\n"
+              "caddy_internal_bind_addresses:\n" + "".join(f"  - {b}\n" for b in bind) +
+              "caddy_internal_sites:\n"
+              "  - name: ollama.internal\n    upstream: 127.0.0.1:11434\n"
+              "  - name: openbao.internal\n    upstream: 127.0.0.1:8200\n"
+              "  - name: adguard.internal\n    upstream: 127.0.0.1:3000\n"
+              f"portfolio_host: {os.environ['PORTFOLIO_HOST']}\n"
+              f"portfolio_port: {int(os.environ['PORTFOLIO_PORT'])}\n"
           )
           PY
 
       - name: Install Ansible
         run: |
           python3 -m pip install --user --upgrade ansible-core
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
           ansible-galaxy collection install -r requirements.yml
 
       - name: Ansible syntax check
