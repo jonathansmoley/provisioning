@@ -7,3 +7,4 @@
     - role: portfolio
     - role: caddy
     - role: cloudflared
+    - role: network_guard
