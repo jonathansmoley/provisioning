@@ -1,4 +1,5 @@
 ---
 # No external collections are required yet. Add pinned collections here as
 # roles need them.
-collections: []
+collections:
+  - community.podman
