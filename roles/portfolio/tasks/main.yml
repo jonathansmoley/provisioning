@@ -101,3 +101,79 @@
     enabled: true
     state: started
   when: not ansible_check_mode
+
+# ── PostgreSQL (Phase 1) ──────────────────────────────────────────────────
+# Stand up a rootless-Podman PostgreSQL 18.7 instance as a systemd-supervised
+# quadlet, with FHS‑compliant data persistence and OpenBao‑aligned credential
+# management. See docs/phase-1-postgres.md for the full design rationale.
+#
+# Tasks:
+#   • Ensure the host data directory exists and is owned by the user running
+#     rootless Podman.
+#   • Seed the initial password file that the credential fetcher reads.
+#   • Create the shared Podman network (portfolio.net) used by Postgres and
+#     the forthcoming Spring Boot API container.
+#   • Deploy the postgres.container quadlet unit and the oneshot fetcher.
+#   • Reload user systemd and start the service.
+
+- name: Ensure PostgreSQL data directory exists (FHS‑compliant)
+  ansible.builtin.file:
+    path: /var/lib/postgresql/portfolio
+    state: directory
+    owner: "{{ portfolio_user }}"
+    group: "{{ portfolio_group }}"
+    mode: "0700"
+
+- name: Ensure credential source directory exists
+  ansible.builtin.file:
+    path: /etc/portfolio
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Seed initial Postgres password (Ansible‑provisioned secret)
+  ansible.builtin.copy:
+    content: "Chang3ThisBeforeFirstStart"
+    dest: /etc/portfolio/db-password
+    mode: "0600"
+    no_log: true  # never echo this in logs
+
+- name: Template the postgres quadlet unit
+  ansible.builtin.template:
+    src: postgres.container.j2
+    dest: "{{ portfolio_user }}/.config/containers/systemd/postgres.container"
+    owner: "{{ portfolio_user }}"
+    group: "{{ portfolio_group }}"
+    mode: "0644"
+  notify: Reload user systemd
+
+- name: Template the credential fetcher unit
+  ansible.builtin.template:
+    src: portfolio-db-secret.service.j2
+    dest: "{{ portfolio_user }}/.config/containers/systemd/portfolio-db-secret.service"
+    owner: "{{ portfolio_user }}"
+    group: "{{ portfolio_group }}"
+    mode: "0644"
+  notify: Reload user systemd
+
+- name: Reload user systemd
+  ansible.builtin.systemd:
+    user: "{{ portfolio_user }}"
+    daemon_reload: true
+
+- name: Start the credential fetcher (oneshot)
+  ansible.builtin.systemd:
+    user: "{{ portfolio_user }}"
+    name: portfolio-db-secret.service
+    state: started
+    enabled: false  # oneshot; runs once then exits; re‑run on config change
+
+- name: Start PostgreSQL
+  ansible.builtin.systemd:
+    user: "{{ portfolio_user }}"
+    name: postgres.service
+    state: started
+    enabled: true
+
+# vim: set sw=2 ts=2 ft=yml :

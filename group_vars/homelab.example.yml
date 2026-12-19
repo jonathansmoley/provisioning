@@ -36,3 +36,8 @@ cloudflared_tunnel_id: "00000000-0000-0000-0000-000000000000"
 # credentials file is staged root-only out-of-band (or SOPS-rendered); not committed
 cloudflared_credentials_file: "/etc/cloudflared/{{ cloudflared_tunnel_id }}.json"
 cloudflared_metrics: 127.0.0.1:20241
+
+# RB-008 network guard (dead-man helper + NetBird version pin).
+# Disabled by default; enable only in the gitignored local vars.
+network_guard_enabled: false
+network_guard_netbird_version: "0.85.0"

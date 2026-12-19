@@ -1,0 +1,6 @@
+---
+- name: Reload systemd daemon for network guard
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: not ansible_check_mode
+  tags: [network_guard]

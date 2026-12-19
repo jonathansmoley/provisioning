@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: jonathansmoley
+  role_name: network_guard
+  description: RB-008 dead-man helper units and NetBird version pin
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions:
+        - all
+dependencies: []

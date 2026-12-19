@@ -1,0 +1,7 @@
+[Unit]
+Description=Revert network change %i if not confirmed (RB-008)
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homelab-network-deadman revert %i
