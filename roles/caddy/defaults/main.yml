@@ -6,6 +6,7 @@ caddy_log_dir: /var/log/caddy
 
 caddy_public_domain: ""
 caddy_public_bind: 127.0.0.1
+# Global HTTP listener port for the public HTTP site (unprivileged loopback).
 caddy_public_port: 8080
 caddy_public_upstream: 127.0.0.1:4321
 

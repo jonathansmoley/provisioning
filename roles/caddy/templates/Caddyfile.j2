@@ -1,5 +1,8 @@
 {
 	auto_https disable_redirects
+	# Set the public HTTP port globally so Caddy's site logger key is the
+	# hostname alone, matching the Host header sent by cloudflared.
+	http_port {{ caddy_public_port }}
 }
 
 {% for site in caddy_internal_sites %}
@@ -12,7 +15,7 @@ https://{{ site.name }} {
 {% endfor %}
 # Public hostname reaches this loopback listener through Cloudflare Tunnel:
 # {{ caddy_public_domain }}
-http://{{ caddy_public_domain }}:{{ caddy_public_port }} {
+http://{{ caddy_public_domain }} {
 	bind {{ caddy_public_bind }}
 
 	encode zstd gzip
