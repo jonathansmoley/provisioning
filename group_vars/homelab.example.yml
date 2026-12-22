@@ -35,4 +35,4 @@ cloudflared_metrics: 127.0.0.1:20241
 # RB-008 network guard (dead-man helper + NetBird version pin).
 # Disabled by default; enable only in the gitignored local vars.
 network_guard_enabled: false
-network_guard_netbird_version: "0.85.0"
+network_guard_netbird_version: "0.85.2"

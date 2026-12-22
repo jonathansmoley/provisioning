@@ -7,7 +7,7 @@ network_guard_enabled: false
 network_guard_netbird_packages:
   - netbird
   - netbird-ui
-network_guard_netbird_version: "0.85.0"
+network_guard_netbird_version: "0.85.2"
 network_guard_pin_priority: 1001
 
 network_guard_state_dir: /var/lib/homelab/network-deadman
