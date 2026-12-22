@@ -94,8 +94,6 @@ jobs:
               "caddy_internal_bind_addresses:\n" + "".join(f"  - {b}\n" for b in bind) +
               "caddy_internal_sites:\n"
               "  - name: ollama.internal\n    upstream: 127.0.0.1:11434\n"
-              "  - name: openbao.internal\n    upstream: 127.0.0.1:8200\n"
-              "  - name: adguard.internal\n    upstream: 127.0.0.1:3000\n"
               f"portfolio_host: {os.environ['PORTFOLIO_HOST']}\n"
               f"portfolio_port: {int(os.environ['PORTFOLIO_PORT'])}\n"
           )
