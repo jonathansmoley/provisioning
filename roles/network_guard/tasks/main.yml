@@ -1,59 +1,52 @@
 ---
-- name: Skip network guard when disabled
-  ansible.builtin.meta: end_host
-  when: not network_guard_enabled
+- name: Configure network guard
+  when: network_guard_enabled | bool
   tags: [network_guard]
+  block:
+    - name: Install NetBird apt pin
+      ansible.builtin.template:
+        src: netbird-pin.j2
+        dest: /etc/apt/preferences.d/netbird-pin
+        owner: root
+        group: root
+        mode: "0644"
 
-- name: Install NetBird apt pin
-  ansible.builtin.template:
-    src: netbird-pin.j2
-    dest: /etc/apt/preferences.d/netbird-pin
-    owner: root
-    group: root
-    mode: "0644"
-  tags: [network_guard]
+    - name: Hold NetBird packages at the verified version
+      ansible.builtin.dpkg_selections:
+        name: "{{ item }}"
+        selection: hold
+      loop: "{{ network_guard_netbird_packages }}"
 
-- name: Hold NetBird packages at the verified version
-  ansible.builtin.dpkg_selections:
-    name: "{{ item }}"
-    selection: hold
-  loop: "{{ network_guard_netbird_packages }}"
-  tags: [network_guard]
+    - name: Ensure dead-man state directory exists
+      ansible.builtin.file:
+        path: "{{ network_guard_state_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
 
-- name: Ensure dead-man state directory exists
-  ansible.builtin.file:
-    path: "{{ network_guard_state_dir }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0700"
-  tags: [network_guard]
+    - name: Install dead-man helper
+      ansible.builtin.copy:
+        src: homelab-network-deadman
+        dest: "{{ network_guard_sbin_dir }}/homelab-network-deadman"
+        owner: root
+        group: root
+        mode: "0750"
 
-- name: Install dead-man helper
-  ansible.builtin.copy:
-    src: homelab-network-deadman
-    dest: "{{ network_guard_sbin_dir }}/homelab-network-deadman"
-    owner: root
-    group: root
-    mode: "0750"
-  tags: [network_guard]
+    - name: Install dead-man oneshot unit
+      ansible.builtin.copy:
+        src: homelab-network-deadman@.service
+        dest: "{{ network_guard_unit_dir }}/homelab-network-deadman@.service"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload systemd daemon for network guard
 
-- name: Install dead-man oneshot unit
-  ansible.builtin.copy:
-    src: homelab-network-deadman@.service
-    dest: "{{ network_guard_unit_dir }}/homelab-network-deadman@.service"
-    owner: root
-    group: root
-    mode: "0644"
-  notify: Reload systemd daemon for network guard
-  tags: [network_guard]
-
-- name: Install dead-man timer unit
-  ansible.builtin.copy:
-    src: homelab-network-deadman@.timer
-    dest: "{{ network_guard_unit_dir }}/homelab-network-deadman@.timer"
-    owner: root
-    group: root
-    mode: "0644"
-  notify: Reload systemd daemon for network guard
-  tags: [network_guard]
+    - name: Install dead-man timer unit
+      ansible.builtin.copy:
+        src: homelab-network-deadman@.timer
+        dest: "{{ network_guard_unit_dir }}/homelab-network-deadman@.timer"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload systemd daemon for network guard

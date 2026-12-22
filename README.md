@@ -94,10 +94,9 @@ The release must contain `dist/server/entry.mjs` and its runtime dependencies.
 
 The `network_guard` role installs the RB-008 dead-man helper, its templated
 oneshot/timer units, and the root-only state directory. It also pins and holds
-NetBird at the verified version so an upgrade cannot happen during a DNS
-migration. It is disabled by default; enable it in gitignored local vars after
-reviewing homelab RB-008 and RB-009. Network changes stay local/console and are
-never dispatched from CI.
+NetBird at the verified version until an upgrade is explicitly reviewed. It is
+disabled by default; enable it in gitignored local vars after reviewing homelab
+RB-008. Network changes stay local/console and are never dispatched from CI.
 
 ## Pattern / operating model
 

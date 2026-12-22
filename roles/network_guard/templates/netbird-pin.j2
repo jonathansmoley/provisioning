@@ -1,5 +1,5 @@
-# RB-008: keep NetBird on the verified version until the DNS migration and
-# rollback procedure are proven. Remove this pin only as a separate change.
+# Keep NetBird on the verified version until an upgrade is explicitly
+# reviewed. Remove this pin only as a separate change.
 Package: {{ network_guard_netbird_packages | join(' ') }}
 Pin: version {{ network_guard_netbird_version }}
 Pin-Priority: {{ network_guard_pin_priority }}
