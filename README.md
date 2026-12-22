@@ -15,6 +15,7 @@ site.yml
 roles/caddy/             # public loopback site plus existing internal sites
 roles/portfolio/         # Node SSR service, deploy timer, memory limit, sandboxing
 roles/cloudflared/       # tunnel client (config/unit); credentials staged out-of-band
+roles/network_guard/     # RB-008 dead-man helper units and NetBird version pin
 requirements.yml
 .github/workflows/        # lint only; no deployment
 ```
@@ -88,6 +89,14 @@ sudo systemctl restart portfolio
 ```
 
 The release must contain `dist/server/entry.mjs` and its runtime dependencies.
+
+## Network guard
+
+The `network_guard` role installs the RB-008 dead-man helper, its templated
+oneshot/timer units, and the root-only state directory. It also pins and holds
+NetBird at the verified version until an upgrade is explicitly reviewed. It is
+disabled by default; enable it in gitignored local vars after reviewing homelab
+RB-008. Network changes stay local/console and are never dispatched from CI.
 
 ## Pattern / operating model
 
