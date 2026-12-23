@@ -3,12 +3,13 @@
 # Disabled by default; enable in gitignored group_vars when RB-008 is accepted.
 network_guard_enabled: false
 
-# Verified NetBird version. Raise only as a separate reviewed change.
+# NetBird packages previously pinned/held by this role. The role now removes
+# the pin and unholds them so updates follow normal OS policy (no version baked
+# into defaults). Emergency pinning is a documented, manual break-glass action.
 network_guard_netbird_packages:
   - netbird
   - netbird-ui
-network_guard_netbird_version: "0.85.2"
-network_guard_pin_priority: 1001
+network_guard_netbird_pin_path: /etc/apt/preferences.d/netbird-pin
 
 network_guard_state_dir: /var/lib/homelab/network-deadman
 network_guard_sbin_dir: /usr/local/sbin
