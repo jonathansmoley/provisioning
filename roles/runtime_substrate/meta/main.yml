@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: jonathansmoley
+  role_name: runtime_substrate
+  description: System-wide rootless Podman service account and cgroup memory budgets
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions:
+        - all
+dependencies: []

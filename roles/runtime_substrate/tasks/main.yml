@@ -1,0 +1,73 @@
+---
+- name: Configure rootless Podman service substrate
+  when: runtime_substrate_enabled | bool
+  tags: [runtime_substrate]
+  block:
+    - name: Create dedicated podman_svc system account
+      ansible.builtin.user:
+        name: "{{ runtime_substrate_podman_svc_user }}"
+        group: "{{ runtime_substrate_podman_svc_group }}"
+        system: true
+        create_home: true
+        home: "{{ runtime_substrate_podman_svc_home }}"
+        shell: /bin/bash
+        comment: Rootless Podman service account
+
+    - name: Allocate subordinate UID range for podman_svc
+      ansible.builtin.lineinfile:
+        path: /etc/subuid
+        regexp: "^{{ runtime_substrate_podman_svc_user }}:"
+        line: "{{ runtime_substrate_podman_svc_user }}:{{ runtime_substrate_podman_svc_subuid_range }}"
+        owner: root
+        group: root
+        mode: "0644"
+        create: true
+
+    - name: Allocate subordinate GID range for podman_svc
+      ansible.builtin.lineinfile:
+        path: /etc/subgid
+        regexp: "^{{ runtime_substrate_podman_svc_user }}:"
+        line: "{{ runtime_substrate_podman_svc_user }}:{{ runtime_substrate_podman_svc_subgid_range }}"
+        owner: root
+        group: root
+        mode: "0644"
+        create: true
+
+    - name: Enable linger for podman_svc user manager
+      ansible.builtin.command:
+        cmd: "loginctl enable-linger {{ runtime_substrate_podman_svc_user }}"
+        creates: "/var/lib/systemd/linger/{{ runtime_substrate_podman_svc_user }}"
+      changed_when: false
+
+    - name: Install rootless Podman packages
+      ansible.builtin.apt:
+        name: "{{ runtime_substrate_podman_packages }}"
+        state: present
+        update_cache: true
+
+    - name: Ensure quadlet directory exists for podman_svc
+      ansible.builtin.file:
+        path: "{{ runtime_substrate_podman_svc_home }}/.config/containers/systemd"
+        state: directory
+        owner: "{{ runtime_substrate_podman_svc_user }}"
+        group: "{{ runtime_substrate_podman_svc_group }}"
+        mode: "0755"
+
+    - name: Verify cgroup v2 memory and cpu controllers are available
+      ansible.builtin.shell:
+        cmd: "grep -Eq '^(memory|cpu)( |$)' /sys/fs/cgroup/cgroup.controllers && grep -q 'cgroup2fs' /proc/mounts"
+      changed_when: false
+
+    - name: Set Ollama memory throttle and hard cap
+      ansible.builtin.blockinfile:
+        path: "{{ runtime_substrate_ollama_override_path }}"
+        create: true
+        owner: root
+        group: root
+        mode: "0644"
+        marker: "# {mark} ANSIBLE MANAGED OLLAMA LIMITS"
+        block: |
+          [Service]
+          MemoryHigh={{ runtime_substrate_ollama_memory_high }}
+          MemoryMax={{ runtime_substrate_ollama_memory_max }}
+      notify: Restart ollama for new memory limits
