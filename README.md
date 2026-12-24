@@ -15,7 +15,7 @@ site.yml
 roles/caddy/             # public loopback site plus existing internal sites
 roles/portfolio/         # Node SSR service, deploy timer, memory limit, sandboxing
 roles/cloudflared/       # tunnel client (config/unit); credentials staged out-of-band
-roles/network_guard/     # RB-008 dead-man helper units and NetBird version pin
+roles/network_guard/     # RB-008 dead-man helper units (no package version pinning)
 requirements.yml
 .github/workflows/        # lint only; no deployment
 ```
@@ -93,10 +93,15 @@ The release must contain `dist/server/entry.mjs` and its runtime dependencies.
 ## Network guard
 
 The `network_guard` role installs the RB-008 dead-man helper, its templated
-oneshot/timer units, and the root-only state directory. It also pins and holds
-NetBird at the verified version until an upgrade is explicitly reviewed. It is
-disabled by default; enable it in gitignored local vars after reviewing homelab
-RB-008. Network changes stay local/console and are never dispatched from CI.
+oneshot/timer units, and the root-only state directory. It is disabled by
+default; enable it in gitignored local vars after reviewing homelab RB-008.
+Network changes stay local/console and are never dispatched from CI.
+
+NetBird version pinning is **not** managed here. Package updates follow normal
+OS policy (manual or unattended-upgrades as chosen). The role removes the
+obsolete apt pin file and unholds `netbird`/`netbird-ui` so a prior pin does not
+silently block updates; emergency pinning is a manual, documented break-glass
+action, not a default.
 
 ## Pattern / operating model
 

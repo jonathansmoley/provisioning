@@ -3,18 +3,15 @@
   when: network_guard_enabled | bool
   tags: [network_guard]
   block:
-    - name: Install NetBird apt pin
-      ansible.builtin.template:
-        src: netbird-pin.j2
-        dest: /etc/apt/preferences.d/netbird-pin
-        owner: root
-        group: root
-        mode: "0644"
+    - name: Remove obsolete NetBird apt pin
+      ansible.builtin.file:
+        path: "{{ network_guard_netbird_pin_path }}"
+        state: absent
 
-    - name: Hold NetBird packages at the verified version
+    - name: Unhold NetBird packages (normal OS update policy)
       ansible.builtin.dpkg_selections:
         name: "{{ item }}"
-        selection: hold
+        selection: install
       loop: "{{ network_guard_netbird_packages }}"
 
     - name: Ensure dead-man state directory exists
