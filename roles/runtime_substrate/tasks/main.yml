@@ -61,7 +61,10 @@
 
     - name: Verify cgroup v2 memory and cpu controllers are available
       ansible.builtin.shell:
-        cmd: "grep -Eq '^(memory|cpu)( |$)' /sys/fs/cgroup/cgroup.controllers && grep -q 'cgroup2fs' /proc/mounts"
+        cmd: >-
+          test "$(stat -fc %T /sys/fs/cgroup)" = cgroup2fs &&
+          grep -qw memory /sys/fs/cgroup/cgroup.controllers &&
+          grep -qw cpu /sys/fs/cgroup/cgroup.controllers
       changed_when: false
 
     - name: Set Ollama memory throttle and hard cap
