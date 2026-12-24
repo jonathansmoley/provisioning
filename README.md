@@ -120,7 +120,7 @@ and briefly drops loaded models.
 
 Rootless UID mapping matters for host-mounted container data: a directory
 mounted into a container running as mapped root must be owned by the first
-subordinate UID (`<podman_svc_subuid_range>` start) on the host, not by the
+subordinate UID (`runtime_substrate_podman_svc_subuid_range` start) on the host, not by the
 `podman_svc` login UID. Per-service roles/quadlets own their volume paths.
 
 ## Pattern / operating model
