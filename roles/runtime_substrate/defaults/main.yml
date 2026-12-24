@@ -1,0 +1,24 @@
+---
+# Public-safe defaults for the rootless Podman service substrate (ADR 0003 #18/#19).
+# Disabled by default; enable in gitignored group_vars/homelab.yml.
+runtime_substrate_enabled: false
+
+podman_svc_user: podman_svc
+podman_svc_group: podman_svc
+podman_svc_home: /home/podman_svc
+
+# Sub UID/GID range for podman_svc. Must not overlap existing ranges in
+# /etc/subuid and /etc/subgid (verify before enabling on a new host).
+podman_svc_subuid_range: "231072:65536"
+podman_svc_subgid_range: "231072:65536"
+
+podman_packages:
+  - podman
+  - slirp4netns
+  - fuse-overlayfs
+
+# Ollama shares this host with container services: throttle before hard stop.
+ollama_unit_name: ollama
+ollama_override_path: /etc/systemd/system/ollama.service.d/override.conf
+ollama_memory_high: "10G"
+ollama_memory_max: "12G"

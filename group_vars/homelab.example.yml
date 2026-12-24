@@ -35,3 +35,7 @@ cloudflared_metrics: 127.0.0.1:20241
 # RB-008 network guard (dead-man helper/units). Disabled by default; enable
 # only in gitignored local vars. NetBird follows normal OS update policy.
 network_guard_enabled: false
+
+# Rootless Podman service substrate (ADR 0003 #18/#19). Disabled by default;
+# enable only in gitignored local vars. Verify subuid/subgid ranges are unused.
+runtime_substrate_enabled: false

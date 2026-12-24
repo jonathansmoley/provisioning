@@ -16,6 +16,7 @@ roles/caddy/             # public loopback site plus existing internal sites
 roles/portfolio/         # Node SSR service, deploy timer, memory limit, sandboxing
 roles/cloudflared/       # tunnel client (config/unit); credentials staged out-of-band
 roles/network_guard/     # RB-008 dead-man helper units (no package version pinning)
+roles/runtime_substrate/ # podman_svc account, rootless Podman, Ollama cgroup limits
 requirements.yml
 .github/workflows/        # lint only; no deployment
 ```
@@ -102,6 +103,25 @@ OS policy (manual or unattended-upgrades as chosen). The role removes the
 obsolete apt pin file and unholds `netbird`/`netbird-ui` so a prior pin does not
 silently block updates; emergency pinning is a manual, documented break-glass
 action, not a default.
+
+## Runtime substrate
+
+The `runtime_substrate` role creates a dedicated `podman_svc` system account
+(not `jsmoley`) with subordinate UID/GID ranges, enables `loginctl linger` so
+its systemd user manager is available system-wide without a login session,
+installs rootless Podman, and creates its quadlet directory. It is disabled by
+default; verify the subuid/subgid range is free before enabling in gitignored
+local vars (homelab ADR 0003 #18, provisioning #14).
+
+The role also sets Ollama's cgroup limits to `MemoryHigh=10G` and
+`MemoryMax=12G` (from `10G` / `infinity`), so Ollama throttles before hard-stop
+while sharing the host with container services. Applying this restarts Ollama
+and briefly drops loaded models.
+
+Rootless UID mapping matters for host-mounted container data: a directory
+mounted into a container running as mapped root must be owned by the first
+subordinate UID (`<podman_svc_subuid_range>` start) on the host, not by the
+`podman_svc` login UID. Per-service roles/quadlets own their volume paths.
 
 ## Pattern / operating model
 

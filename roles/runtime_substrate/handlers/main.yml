@@ -1,0 +1,6 @@
+---
+- name: Restart ollama for new memory limits
+  ansible.builtin.systemd_service:
+    name: "{{ ollama_unit_name }}"
+    daemon_reload: true
+    state: restarted
