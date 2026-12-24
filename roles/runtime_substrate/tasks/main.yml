@@ -3,6 +3,12 @@
   when: runtime_substrate_enabled | bool
   tags: [runtime_substrate]
   block:
+    - name: Ensure podman_svc group exists
+      ansible.builtin.group:
+        name: "{{ runtime_substrate_podman_svc_group }}"
+        system: true
+        state: present
+
     - name: Create dedicated podman_svc system account
       ansible.builtin.user:
         name: "{{ runtime_substrate_podman_svc_user }}"
