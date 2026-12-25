@@ -1,0 +1,22 @@
+---
+- name: Reload systemd user for openbao
+  ansible.builtin.systemd:
+    daemon_reload: true
+    scope: user
+  become: true
+  become_user: "{{ openbao_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ openbao_uid }}"
+
+- name: Restart openbao
+  ansible.builtin.systemd:
+    name: "{{ openbao_service_name }}.service"
+    state: restarted
+    scope: user
+  become: true
+  become_user: "{{ openbao_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ openbao_uid }}"
+  when:
+    - not ansible_check_mode
+    - openbao_start_service | bool

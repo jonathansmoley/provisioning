@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: jonathansmoley
+  role_name: openbao
+  description: Rootless OpenBao quadlet (PebbleDB, loopback TLS, no secrets in repo)
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Debian
+      versions:
+        - all
+dependencies: []

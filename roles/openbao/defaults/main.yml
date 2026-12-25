@@ -1,0 +1,51 @@
+---
+# Public-safe defaults for OpenBao (ADR 0003 #20, ADR 0004). Disabled by default.
+# Enable in gitignored group_vars/homelab.yml only after operator review.
+# No secrets, tokens, or real cert/key material belong in this repo.
+openbao_enabled: false
+
+openbao_user: podman_svc
+openbao_group: podman_svc
+openbao_uid: 104
+openbao_gid: 987
+
+# Rootless Podman maps container UID/GID into podman_svc's subordinate range.
+# Container openbao runs as uid 100 gid 1000 (image default).
+openbao_container_uid: 100
+openbao_container_gid: 1000
+openbao_subuid_start: 231072
+openbao_subgid_start: 231072
+openbao_host_uid: "{{ openbao_subuid_start + (openbao_container_uid - 1) }}"
+openbao_host_gid: "{{ openbao_subgid_start + (openbao_container_gid - 1) }}"
+
+openbao_image: "docker.io/openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908"
+openbao_service_name: openbao
+
+# Host paths (data owned by mapped container uid; config/tls readable by it).
+openbao_data_dir: /var/lib/openbao
+openbao_config_dir: /home/podman_svc/openbao/config
+openbao_tls_dir: /home/podman_svc/openbao/tls
+openbao_quadlet_dir: /home/podman_svc/.config/containers/systemd
+
+# Loopback only (ADR 0004 #31). No public listener.
+openbao_listen_host: 127.0.0.1
+openbao_listen_port: 8200
+
+# TLS files staged out-of-band by operator (local internal CA leaf, 0600).
+# Role validates presence but never generates or stores key material.
+openbao_tls_cert_file: "{{ openbao_tls_dir }}/openbao.crt"
+openbao_tls_key_file: "{{ openbao_tls_dir }}/openbao.key"
+
+# Resource budget (container cgroup via quadlet). Tune with host capacity.
+openbao_memory_high: "256M"
+openbao_memory_max: "512M"
+
+# Rootless container cannot mlock without host caps; disable_mlock is required
+# for the containerized rootless deployment. The host data dir remains 0700.
+openbao_disable_mlock: true
+
+# Safety gates: start is opt-in. When start is requested, TLS cert/key must
+# already be staged (operator-managed, out-of-band). Config/quadlet can be
+# rendered ahead of first start by keeping start_service false.
+openbao_require_tls_files: false
+openbao_start_service: false

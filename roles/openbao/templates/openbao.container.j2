@@ -1,0 +1,27 @@
+# Managed by Ansible (openbao role). Rootless Podman quadlet for podman_svc.
+# Runs OpenBao non-dev with explicit config; no secrets baked in.
+[Unit]
+Description=OpenBao secrets service (rootless, loopback TLS)
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image={{ openbao_image }}
+ContainerName=openbao
+User=100:1000
+PublishPort={{ openbao_listen_host }}:{{ openbao_listen_port }}:8200
+Volume={{ openbao_data_dir }}:/openbao/file:Z
+Volume={{ openbao_config_dir }}:/openbao/config:Z,ro
+Volume={{ openbao_tls_dir }}:/openbao/tls:Z,ro
+Environment=SKIP_CHOWN=1
+Exec=server -config=/openbao/config/openbao.hcl
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=120
+MemoryHigh={{ openbao_memory_high }}
+MemoryMax={{ openbao_memory_max }}
+
+[Install]
+WantedBy=default.target

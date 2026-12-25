@@ -9,3 +9,4 @@
     - role: cloudflared
     - role: network_guard
     - role: runtime_substrate
+    - role: openbao

@@ -1,0 +1,120 @@
+---
+- name: Configure OpenBao (rootless Podman quadlet)
+  when: openbao_enabled | bool
+  tags: [openbao]
+  block:
+    - name: Assert OpenBao inputs are present
+      ansible.builtin.assert:
+        that:
+          - openbao_user | length > 0
+          - openbao_image | length > 0
+          - openbao_data_dir | length > 0
+          - openbao_listen_port | int > 0
+        fail_msg: "Define openbao_user/image/data_dir/listen_port (see roles/openbao/defaults/main.yml)."
+        quiet: true
+
+    - name: Ensure OpenBao data directory exists (mapped container uid)
+      ansible.builtin.file:
+        path: "{{ openbao_data_dir }}"
+        state: directory
+        owner: "{{ openbao_host_uid }}"
+        group: "{{ openbao_host_gid }}"
+        mode: "0700"
+
+    - name: Ensure OpenBao base directory exists
+      ansible.builtin.file:
+        path: "{{ openbao_config_dir | dirname }}"
+        state: directory
+        owner: "{{ openbao_user }}"
+        group: "{{ openbao_group }}"
+        mode: "0755"
+
+    - name: Ensure OpenBao config directory exists
+      ansible.builtin.file:
+        path: "{{ openbao_config_dir }}"
+        state: directory
+        owner: "{{ openbao_host_uid }}"
+        group: "{{ openbao_host_gid }}"
+        mode: "0750"
+
+    - name: Ensure OpenBao TLS directory exists
+      ansible.builtin.file:
+        path: "{{ openbao_tls_dir }}"
+        state: directory
+        owner: "{{ openbao_host_uid }}"
+        group: "{{ openbao_host_gid }}"
+        mode: "0700"
+
+    - name: Check TLS cert is staged (operator-provided, not managed by repo)
+      ansible.builtin.stat:
+        path: "{{ openbao_tls_cert_file }}"
+      register: openbao_tls_cert_stat
+
+    - name: Check TLS key is staged (operator-provided, not managed by repo)
+      ansible.builtin.stat:
+        path: "{{ openbao_tls_key_file }}"
+      register: openbao_tls_key_stat
+
+    - name: Fail when TLS material is missing but service start is requested
+      ansible.builtin.fail:
+        msg: >-
+          OpenBao TLS cert/key missing. Stage an internal-CA leaf cert for
+          127.0.0.1/localhost at {{ openbao_tls_cert_file }} and
+          {{ openbao_tls_key_file }} (0600, owned by mapped uid {{ openbao_host_uid }}).
+          See homelab RB-010 / ADR-0004. Do not commit key material.
+      when:
+        - (openbao_start_service | bool) or (openbao_require_tls_files | bool)
+        - (not openbao_tls_cert_stat.stat.exists) or (not openbao_tls_key_stat.stat.exists)
+
+    - name: Enforce TLS key permissions
+      ansible.builtin.file:
+        path: "{{ openbao_tls_key_file }}"
+        owner: "{{ openbao_host_uid }}"
+        group: "{{ openbao_host_gid }}"
+        mode: "0600"
+      when: openbao_tls_key_stat.stat.exists
+
+    - name: Enforce TLS cert permissions
+      ansible.builtin.file:
+        path: "{{ openbao_tls_cert_file }}"
+        owner: "{{ openbao_host_uid }}"
+        group: "{{ openbao_host_gid }}"
+        mode: "0644"
+      when: openbao_tls_cert_stat.stat.exists
+
+    - name: Render OpenBao config
+      ansible.builtin.template:
+        src: openbao.hcl.j2
+        dest: "{{ openbao_config_dir }}/openbao.hcl"
+        owner: "{{ openbao_host_uid }}"
+        group: "{{ openbao_host_gid }}"
+        mode: "0640"
+      notify:
+        - Reload systemd user for openbao
+        - Restart openbao
+
+    - name: Render OpenBao quadlet
+      ansible.builtin.template:
+        src: openbao.container.j2
+        dest: "{{ openbao_quadlet_dir }}/{{ openbao_service_name }}.container"
+        owner: "{{ openbao_user }}"
+        group: "{{ openbao_group }}"
+        mode: "0644"
+      notify:
+        - Reload systemd user for openbao
+        - Restart openbao
+
+    - name: Ensure openbao service is enabled and started (user manager)
+      ansible.builtin.systemd:
+        name: "{{ openbao_service_name }}.service"
+        enabled: true
+        state: started
+        scope: user
+        daemon_reload: true
+      become: true
+      become_user: "{{ openbao_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ openbao_uid }}"
+      when:
+        - openbao_start_service | default(false) | bool
+        - not ansible_check_mode
