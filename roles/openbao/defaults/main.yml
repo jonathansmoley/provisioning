@@ -23,6 +23,7 @@ openbao_service_name: openbao
 
 # Host paths (data owned by mapped container uid; config/tls readable by it).
 openbao_data_dir: /var/lib/openbao
+openbao_audit_dir: /var/log/openbao
 openbao_config_dir: /home/podman_svc/openbao/config
 openbao_tls_dir: /home/podman_svc/openbao/tls
 openbao_quadlet_dir: /home/podman_svc/.config/containers/systemd
