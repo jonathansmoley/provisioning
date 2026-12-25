@@ -1,0 +1,19 @@
+# Managed by Ansible (openbao role). No secrets here.
+# ADR 0004: PebbleDB, Shamir default (no seal stanza), loopback TLS.
+
+ui = false
+disable_mlock = {{ openbao_disable_mlock | bool | lower }}
+
+storage "pebbledb" {
+  path = "/openbao/file"
+}
+
+listener "tcp" {
+  address       = "0.0.0.0:8200"
+  tls_cert_file = "/openbao/tls/openbao.crt"
+  tls_key_file  = "/openbao/tls/openbao.key"
+}
+
+# API/cluster addresses are local-only; no public exposure.
+api_addr     = "https://{{ openbao_listen_host }}:{{ openbao_listen_port }}"
+cluster_addr = "https://{{ openbao_listen_host }}:{{ (openbao_listen_port | int) + 1 }}"

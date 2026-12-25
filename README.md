@@ -17,6 +17,7 @@ roles/portfolio/         # Node SSR service, deploy timer, memory limit, sandbox
 roles/cloudflared/       # tunnel client (config/unit); credentials staged out-of-band
 roles/network_guard/     # RB-008 dead-man helper units (no package version pinning)
 roles/runtime_substrate/ # podman_svc account, rootless Podman, Ollama cgroup limits
+roles/openbao/           # rootless OpenBao quadlet (config only; secrets out-of-band)
 requirements.yml
 .github/workflows/        # lint only; no deployment
 ```
@@ -122,6 +123,17 @@ Rootless UID mapping matters for host-mounted container data: a directory
 mounted into a container running as mapped root must be owned by the first
 subordinate UID (`runtime_substrate_podman_svc_subuid_range` start) on the host, not by the
 `podman_svc` login UID. Per-service roles/quadlets own their volume paths.
+
+## OpenBao
+
+The `openbao` role renders a rootless Podman quadlet for OpenBao
+(`127.0.0.1:8200` only, PebbleDB, TLS listener) under `podman_svc`. It is
+disabled by default (`openbao_enabled: false`, `openbao_start_service: false`).
+The role creates data/config/tls dirs with correct rootless-mapped ownership and
+renders config/quadlet, but **does not generate or store secrets**. Before
+`openbao_start_service: true`, the operator must stage an internal-CA leaf
+cert/key (SANs `127.0.0.1,localhost`) out-of-band; init/unseal/root-token
+bootstrap are manual per homelab RB-010/ADR-0004.
 
 ## Pattern / operating model
 

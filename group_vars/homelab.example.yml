@@ -39,3 +39,9 @@ network_guard_enabled: false
 # Rootless Podman service substrate (ADR 0003 #18/#19). Disabled by default;
 # enable only in gitignored local vars. Verify subuid/subgid ranges are unused.
 runtime_substrate_enabled: false
+
+# OpenBao secrets service (ADR 0003 #20, ADR 0004). Disabled by default.
+# Stage internal-CA TLS cert/key on host before enabling start; no secrets in git.
+openbao_enabled: false
+openbao_start_service: false
+
