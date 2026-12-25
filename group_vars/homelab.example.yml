@@ -44,4 +44,3 @@ runtime_substrate_enabled: false
 # Stage internal-CA TLS cert/key on host before enabling start; no secrets in git.
 openbao_enabled: false
 openbao_start_service: false
-
