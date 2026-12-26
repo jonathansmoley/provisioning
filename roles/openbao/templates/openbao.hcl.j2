@@ -17,7 +17,7 @@ listener "tcp" {
   # listener is published on loopback only, so allow Shamir 5/3 break-glass
   # root-token regeneration from the offline shares (ADR-0004/RB-010 section 5)
   # without keeping a long-lived privileged token on the host.
-  disable_unauthed_generate_root_endpoints = {{ openbao_allow_unauthed_generate_root | bool | lower }}
+  disable_unauthed_generate_root_endpoints = {{ (not (openbao_allow_unauthed_generate_root | bool)) | lower }}
   disable_unauthed_rekey_endpoints         = true
 }
 
