@@ -43,6 +43,9 @@ jobs:
     runs-on: [self-hosted, linux, x64, homelab, benedict]
     if: github.ref == 'refs/heads/main'
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ansible
     env:
       ANSIBLE_FORCE_COLOR: "1"
     steps:

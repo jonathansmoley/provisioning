@@ -1,0 +1,55 @@
+name: OpenTofu validate
+
+on:
+  pull_request:
+    paths:
+      - 'tofu/**'
+      - '.github/workflows/tofu-validate.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'tofu/**'
+      - '.github/workflows/tofu-validate.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tofu
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up OpenTofu
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: "1.13.13"
+
+      # CI-only dummy passphrase: no state or plans are written here, and this
+      # value is never used for real state encryption (see docs/tofu-pattern.md).
+      - name: Format, validate, and plan
+        env:
+          TF_ENCRYPTION: |
+            key_provider "pbkdf2" "ci" {
+              passphrase = "ci-only-dummy-passphrase-not-a-secret"
+            }
+            method "aes_gcm" "ci" {
+              keys = key_provider.pbkdf2.ci
+            }
+            state {
+              method = method.aes_gcm.ci
+            }
+            plan {
+              method = method.aes_gcm.ci
+            }
+        run: |
+          set -euo pipefail
+          tofu fmt -check -diff
+          tofu init -backend=false -input=false
+          tofu validate -no-color
+          tofu plan -no-color -input=false

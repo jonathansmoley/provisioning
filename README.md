@@ -1,32 +1,42 @@
 # Provisioning
 
-Ansible for the single Debian homelab host. This repository is **public-safe**:
-it contains roles/playbooks and example config only. Real operator state
-(inventory, host addresses, internal bind IPs, domains, credentials) lives in
-local gitignored files or CI secrets — never committed.
+Ansible (host OS/baseline) and OpenTofu (infrastructure resources) for the
+single Debian homelab host. This repository is **public-safe**: it contains
+roles/playbooks, Terraform skeleton, and example config only. Real operator
+state (inventory, host addresses, internal bind IPs, domains, credentials,
+encrypted state) lives in local gitignored files or CI secrets — never committed.
 
 ## Layout
 
 ```text
-ansible.cfg
-inventory/hosts.example.yml   # copy to hosts.yml (gitignored)
-group_vars/homelab.example.yml # copy to homelab.yml (gitignored)
-site.yml
-roles/caddy/             # public loopback site plus existing internal sites
-roles/portfolio/         # Node SSR service, deploy timer, memory limit, sandboxing
-roles/cloudflared/       # tunnel client (config/unit); credentials staged out-of-band
-roles/network_guard/     # RB-008 dead-man helper units (no package version pinning)
-roles/runtime_substrate/ # podman_svc account, rootless Podman, Ollama cgroup limits
-roles/openbao/           # rootless OpenBao quadlet (config only; secrets out-of-band)
-requirements.yml
-.github/workflows/        # lint only; no deployment
+ansible/                       # host OS/baseline convergence
+  ansible.cfg, .ansible-lint, requirements.yml, site.yml
+  inventory/hosts.example.yml    # copy to hosts.yml (gitignored)
+  group_vars/homelab.example.yml # copy to homelab.yml (gitignored)
+  roles/caddy/             # public loopback site plus existing internal sites
+  roles/portfolio/         # Node SSR service, deploy timer, memory limit, sandboxing
+  roles/cloudflared/       # tunnel client (config/unit); credentials staged out-of-band
+  roles/network_guard/     # RB-008 dead-man helper units (no package version pinning)
+  roles/runtime_substrate/ # podman_svc account, rootless Podman, Ollama cgroup limits
+  roles/openbao/           # rootless OpenBao quadlet (config only; secrets out-of-band)
+tofu/                          # infrastructure resources (ADR 0003 #24)
+  versions.tf, encryption.tf, variables.tf, main.tf
+  terraform.tfvars.example   # copy to terraform.tfvars (gitignored)
+docs/                          # operating patterns and dispatch model
+.github/workflows/             # lint/validate + gated dispatch (no auto-apply)
 ```
 
-- `site.yml` composes the host's roles.
-- `inventory/` holds the real host and connection details.
-- `group_vars/` holds operator state and service inputs.
-- `roles/` holds reusable implementation, not one role per package.
-- No AWX, no CI peer on the overlay, and no CI deploy to the host.
+- `ansible/site.yml` composes the OS/baseline roles.
+- `tofu/*.tf` declares infrastructure resources (empty public-safe skeleton for
+  now; encrypted local state enforced by `encryption.tf`).
+- Two separate gated dispatch workflows: `plan`/`check` by default, explicit
+  `confirm_apply=APPLY` for apply. Dispatch is a convenience on the self-hosted
+  runner; the local CLI is the break-glass fallback.
+
+- `ansible/inventory/` holds the real host and connection details (gitignored).
+- `ansible/group_vars/` holds operator state and service inputs (gitignored).
+- `ansible/roles/` holds reusable implementation, not one role per package.
+- No AWX, no CI peer on the overlay, and no auto-apply on push/PR.
 
 ## Caddy
 
@@ -139,14 +149,16 @@ bootstrap are manual per homelab RB-010/ADR-0004.
 
 See [docs/ansible-pattern.md](docs/ansible-pattern.md) for the minimum-viable
 Ansible pattern (structure, declared absence, idempotence/smoke-test plan, and
-the check/diff/apply/break-glass contract). See [docs/dispatch-runner.md](docs/dispatch-runner.md)
-for the gated dispatch workflow / self-hosted runner model.
+the check/diff/apply/break-glass contract), [docs/tofu-pattern.md](docs/tofu-pattern.md)
+for the OpenTofu layout and local encrypted state, and
+[docs/dispatch-runner.md](docs/dispatch-runner.md) for the gated dispatch model.
 
-## Usage
+## Usage (Ansible)
 
 Copy the examples to local (gitignored) operator state and fill in real values:
 
 ```bash
+cd ansible
 cp inventory/hosts.example.yml inventory/hosts.yml
 cp group_vars/homelab.example.yml group_vars/homelab.yml
 # edit both files with your real host/user/addresses/domain
@@ -174,17 +186,31 @@ Apply only after the pull request is reviewed and merged:
 ansible-playbook --diff site.yml
 ```
 
+## Usage (OpenTofu)
+
+```bash
+cd tofu
+# set TF_ENCRYPTION per docs/tofu-pattern.md (passphrase never in git)
+tofu fmt -check -diff
+tofu init -backend=false
+tofu validate
+tofu plan
+tofu apply                # explicit, reviewed change only
+```
+
 ## Idempotence
 
 The acceptance check is a second convergence with zero changes:
 
 ```bash
+cd ansible
 ansible-playbook site.yml
 ansible-playbook site.yml
 ```
 
 The second run must report `changed=0`. A fresh-host parity check belongs in a
-disposable Debian 13 VM or container; it is not faked on the live host.
+disposable Debian 13 VM or container; it is not faked on the live host. OpenTofu
+uses a second `tofu plan` reporting `No changes`.
 
 ## Declared absence
 
@@ -219,6 +245,7 @@ commit a tunnel credential, API token, private key, or decrypted variable file.
 
 For GitHub Actions or other automation, store real values as GitHub
 secrets/variables (e.g. `ANSIBLE_HOST`, `ANSIBLE_USER`, `CADDY_PUBLIC_DOMAIN`,
-internal bind addresses, tunnel IDs/tokens) and render `inventory/hosts.yml` +
-`group_vars/homelab.yml` at runtime — do not commit them. This repo ships only
+internal bind addresses, `TOFU_STATE_PASSPHRASE`) and render
+`ansible/inventory/hosts.yml` + `ansible/group_vars/homelab.yml` or
+`TF_ENCRYPTION` at runtime — do not commit them. This repo ships only
 `*.example.yml`.

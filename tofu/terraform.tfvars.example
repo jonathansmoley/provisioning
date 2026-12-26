@@ -1,0 +1,3 @@
+# Public-safe example only. Copy to terraform.tfvars (gitignored) and adjust
+# locally; never commit real addresses, tokens, keys, or passphrases.
+environment = "homelab"
