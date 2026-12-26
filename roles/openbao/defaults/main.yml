@@ -45,6 +45,10 @@ openbao_memory_max: "512M"
 # for the containerized rootless deployment. The host data dir remains 0700.
 openbao_disable_mlock: true
 
+# Enables Shamir 5/3 break-glass root-token regeneration on the loopback-only
+# listener (RB-010 section 5). Never enable on a non-loopback listener.
+openbao_allow_unauthed_generate_root: true
+
 # Safety gates: start is opt-in. When start is requested, TLS cert/key must
 # already be staged (operator-managed, out-of-band). Config/quadlet can be
 # rendered ahead of first start by keeping start_service false.

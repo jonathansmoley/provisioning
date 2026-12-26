@@ -13,6 +13,13 @@
         fail_msg: "Define openbao_user/image/data_dir/listen_port (see roles/openbao/defaults/main.yml)."
         quiet: true
 
+    - name: Assert unauthenticated root recovery is only enabled on loopback
+      ansible.builtin.assert:
+        that:
+          - not (openbao_allow_unauthed_generate_root | bool) or (openbao_listen_host == '127.0.0.1')
+        fail_msg: "openbao_allow_unauthed_generate_root requires openbao_listen_host == '127.0.0.1'."
+        quiet: true
+
     - name: Ensure OpenBao data directory exists (mapped container uid)
       ansible.builtin.file:
         path: "{{ openbao_data_dir }}"
