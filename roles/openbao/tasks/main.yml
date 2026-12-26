@@ -21,6 +21,14 @@
         group: "{{ openbao_host_gid }}"
         mode: "0700"
 
+    - name: Ensure OpenBao audit directory exists (mapped container uid)
+      ansible.builtin.file:
+        path: "{{ openbao_audit_dir }}"
+        state: directory
+        owner: "{{ openbao_host_uid }}"
+        group: "{{ openbao_host_gid }}"
+        mode: "0750"
+
     - name: Ensure OpenBao base directory exists
       ansible.builtin.file:
         path: "{{ openbao_config_dir | dirname }}"
