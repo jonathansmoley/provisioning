@@ -1,25 +1,34 @@
 # Ansible pattern (minimum viable)
 
-Status: accepted baseline for provisioning (homelab #5). Scope: one Debian
-homelab host, one operator. Ansible is used because config must be reviewable,
-idempotent, and repeatable. No AWX, no role-per-package, no OpenTofu (yet).
+Status: accepted baseline for provisioning (homelab #5, ADR 0003 #24). Scope:
+host OS/baseline convergence on one Debian homelab host, one operator. Ansible
+is used because config must be reviewable, idempotent, and repeatable. No AWX,
+no role-per-package. Infrastructure resources live separately in `tofu/`
+([docs/tofu-pattern.md](tofu-pattern.md)); network/firewall changes stay
+local/console only (RB-008).
 
 ## Structure
 
 ```text
-ansible.cfg
-inventory/hosts.example.yml        # real hosts.yml is gitignored (operator state)
-group_vars/homelab.example.yml     # real homelab.yml is gitignored (operator state)
-site.yml                           # composes host roles (the convergence entrypoint)
-roles/<capability>/                # capability roles (caddy, portfolio, cloudflared)
-  defaults/main.yml                # safe defaults; no secrets
-  tasks/main.yml
-  handlers/main.yml
-  templates/
-  meta/main.yml
+ansible/
+  ansible.cfg
+  .ansible-lint
+  requirements.yml
+  inventory/hosts.example.yml      # real hosts.yml is gitignored (operator state)
+  group_vars/homelab.example.yml   # real homelab.yml is gitignored (operator state)
+  site.yml                         # composes host roles (the convergence entrypoint)
+  roles/<capability>/              # capability roles (caddy, portfolio, cloudflared)
+    defaults/main.yml              # safe defaults; no secrets
+    tasks/main.yml
+    handlers/main.yml
+    templates/
+    meta/main.yml
+tofu/                              # infrastructure resources (separate toolchain)
 .github/workflows/
   ansible-lint.yml                 # GitHub-hosted lint/syntax (always on PR/push)
   ansible-dispatch.yml             # dispatch-only, self-hosted runner (gated)
+  tofu-validate.yml                # GitHub-hosted OpenTofu validate
+  tofu-dispatch.yml                # dispatch-only, OpenTofu plan by default
 docs/
 ```
 
@@ -75,6 +84,7 @@ Every change follows this sequence (local or dispatch):
 Local (break-glass) commands:
 
 ```bash
+cd ansible
 python3 -m venv .venv && . .venv/bin/activate
 pip install ansible-core ansible-lint
 ansible-galaxy collection install -r requirements.yml
@@ -106,6 +116,7 @@ workflow, `workflow_dispatch` only, `mode=check|diff|apply`, main-only,
 ## Boundaries / non-goals (for now)
 
 - No AWX/controller; no CI auto-apply on push/PR.
-- No OpenTofu/containers/k8s/OpenBao until needed (same gated pattern later).
+- No Docker/k3s; rootless Podman under `podman_svc` is the container substrate
+  (ADR 0003 #18). Infrastructure resources are declared in `tofu/`, not here.
 - No multi-host/granular ad-hoc "run this script on fleet" refactor yet; keep
   `site.yml` convergence simple. Revisit when there is a real second host.

@@ -1,5 +1,6 @@
 # Ansible control-node artifacts
 .venv/
+.venv-ansible/
 __pycache__/
 *.py[cod]
 *.retry
@@ -7,10 +8,10 @@ __pycache__/
 .cache/
 
 # Local operator state (never commit real values)
-group_vars/homelab.yml
-inventory/hosts.yml
-!group_vars/homelab.example.yml
-!inventory/hosts.example.yml
+ansible/group_vars/homelab.yml
+ansible/inventory/hosts.yml
+!ansible/group_vars/homelab.example.yml
+!ansible/inventory/hosts.example.yml
 
 # Local secret material
 .vault_pass
@@ -19,3 +20,9 @@ inventory/hosts.yml
 *.pem
 *.token
 
+# Local OpenTofu state and plans (see tofu/.gitignore)
+tofu/.terraform/
+tofu/*.tfstate
+tofu/*.tfstate.*
+tofu/*.tfplan
+tofu/*.tfvars
