@@ -17,3 +17,11 @@ listener "tcp" {
 # API/cluster addresses are local-only; no public exposure.
 api_addr     = "https://{{ openbao_listen_host }}:{{ openbao_listen_port }}"
 cluster_addr = "https://{{ openbao_listen_host }}:{{ (openbao_listen_port | int) + 1 }}"
+
+# OpenBao 2.4+ requires declarative config-based audit; API enable is refused.
+audit "file" "persistent" {
+  description = "Persistent audit log on the audit volume"
+  options {
+    file_path = "/openbao/logs/audit.log"
+  }
+}
