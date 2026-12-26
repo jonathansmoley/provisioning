@@ -48,7 +48,16 @@ Real inventory/vars/credentials are never committed (see README). For dispatch:
 
 The dispatch workflow renders `inventory/hosts.yml` + `group_vars/homelab.yml`
 from secrets/vars at runtime. Keep the set minimal; add secrets as roles need
-them.
+them. Only `caddy` (public site + the single `ollama.internal` NetBird site) and
+`portfolio` are enabled by dispatch; `network_guard` (RB-008 dead-man helper),
+`runtime_substrate`, `openbao`, and `cloudflared` are local/console-only and
+remain disabled in dispatch. `CADDY_INTERNAL_BIND_ADDRESSES` must match the live
+NetBird-only bind address; changes to network listeners/firewall rules are local
+only (RB-008), never dispatched.
+
+Reconciled 2026-12-26: removed stale `openbao.internal` and `adguard.internal`
+internal sites and the extra internal bind addresses from the runner's rendered
+vars so dispatch matches the live Caddyfile.
 
 ## Runner registration (benedict)
 
