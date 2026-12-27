@@ -1,0 +1,324 @@
+---
+- name: Configure observability stack (rootless Podman quadlets)
+  when: observability_enabled | bool
+  tags: [observability]
+  block:
+    - name: Assert observability inputs are loopback-only
+      ansible.builtin.assert:
+        that:
+          - observability_prometheus_bind == '127.0.0.1'
+          - observability_grafana_bind == '127.0.0.1'
+          - observability_prometheus_port | int > 0
+          - observability_grafana_port | int > 0
+          - observability_grafana_password_file | length > 0
+        fail_msg: "Observability listeners must stay on 127.0.0.1 with a staged Grafana password file."
+        quiet: true
+
+    - name: Ensure required system groups exist
+      ansible.builtin.getent:
+        database: group
+        key: "{{ item }}"
+      loop:
+        - systemd-journal
+        - caddy
+
+    - name: Grant podman_svc read access to journald and Caddy logs
+      ansible.builtin.user:
+        name: "{{ observability_user }}"
+        groups:
+          - systemd-journal
+          - caddy
+        append: true
+
+    # The podman_svc user manager was started before those groups were added
+    # and does not inherit them on daemon-reexec. Rootless container uid 0 maps
+    # to podman_svc's host uid, so host ACLs grant the same read access without
+    # restarting the user manager (which would seal OpenBao).
+    - name: Install ACL tooling
+      ansible.builtin.apt:
+        name: acl
+        state: present
+
+    - name: Grant podman_svc ACL read access to host log paths
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -euo pipefail
+          changed=0
+          grant() {
+            local spec="$1" path="$2"
+            if ! getfacl -c "$path" 2>/dev/null | grep -qx "user:{{ observability_user }}:${spec}"; then
+              setfacl -m "u:{{ observability_user }}:${spec}" "$path"
+              changed=$((changed + 1))
+            fi
+          }
+          grant_default() {
+            local spec="$1" path="$2"
+            if ! getfacl -c -d "$path" 2>/dev/null | grep -qx "user:{{ observability_user }}:${spec}"; then
+              setfacl -d -m "u:{{ observability_user }}:${spec}" "$path"
+              changed=$((changed + 1))
+            fi
+          }
+          grant "r-x" "{{ observability_caddy_log_path | dirname }}"
+          grant "r--" "{{ observability_caddy_log_path }}"
+          grant_default "r--" "{{ observability_caddy_log_path | dirname }}"
+          grant "r-x" "{{ observability_journal_path }}"
+          for journal_dir in "{{ observability_journal_path }}"/*/; do
+            [[ -d "$journal_dir" ]] || continue
+            grant "r-x" "${journal_dir%/}"
+            grant_default "r--" "${journal_dir%/}"
+            for jf in "$journal_dir"*.journal*; do
+              [[ -f "$jf" ]] || continue
+              grant "r--" "$jf"
+            done
+          done
+          echo "$changed"
+      register: observability_acl_changed
+      changed_when: observability_acl_changed.stdout | trim | int > 0
+
+    - name: Install node_exporter package
+      ansible.builtin.apt:
+        name: "{{ observability_node_exporter_package }}"
+        state: present
+
+    - name: Configure node_exporter to loopback with cgroup metrics
+      ansible.builtin.template:
+        src: prometheus-node-exporter.j2
+        dest: /etc/default/prometheus-node-exporter
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Restart node_exporter
+
+    - name: Ensure node_exporter textfile directory exists
+      ansible.builtin.file:
+        path: "{{ observability_textfile_dir }}"
+        state: directory
+        owner: prometheus
+        group: prometheus
+        mode: "0750"
+
+    - name: Install cgroup memory metrics exporter script
+      ansible.builtin.copy:
+        src: homelab-cgroup-metrics.py
+        dest: "{{ observability_cgroup_exporter_path }}"
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install cgroup metrics exporter systemd units
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - homelab-cgroup-metrics.service
+        - homelab-cgroup-metrics.timer
+      notify: Restart cgroup metrics timer
+
+    - name: Ensure observability data root exists
+      ansible.builtin.file:
+        path: "{{ observability_data_root }}"
+        state: directory
+        owner: "{{ observability_host_uid }}"
+        group: "{{ observability_host_gid }}"
+        mode: "0700"
+
+    - name: Ensure per-service data directories are owned by mapped container UIDs
+      ansible.builtin.file:
+        path: "{{ observability_data_root }}/{{ item.name }}"
+        state: directory
+        owner: "{{ item.uid }}"
+        group: "{{ item.uid }}"
+        mode: "0700"
+      loop:
+        - name: prometheus
+          uid: "{{ observability_prometheus_host_uid }}"
+        - name: grafana
+          uid: "{{ observability_grafana_host_uid }}"
+        - name: loki
+          uid: "{{ observability_loki_host_uid }}"
+        - name: alloy
+          uid: "{{ observability_alloy_host_uid }}"
+
+    # Public-safe config only (no secrets): world-readable inside podman_svc's
+    # home so mapped image UIDs can read mounted configs.
+    - name: Ensure observability config directory exists
+      ansible.builtin.file:
+        path: "{{ observability_config_root }}"
+        state: directory
+        owner: "{{ observability_host_uid }}"
+        group: "{{ observability_host_gid }}"
+        mode: "0755"
+
+    - name: Ensure per-service config directories exist
+      ansible.builtin.file:
+        path: "{{ observability_config_root }}/{{ item }}"
+        state: directory
+        owner: "{{ observability_host_uid }}"
+        group: "{{ observability_host_gid }}"
+        mode: "0755"
+      loop:
+        - prometheus
+        - grafana
+        - loki
+        - alloy
+
+    - name: Ensure Grafana provisioning directories exist
+      ansible.builtin.file:
+        path: "{{ observability_config_root }}/grafana/provisioning/{{ item }}"
+        state: directory
+        owner: "{{ observability_host_uid }}"
+        group: "{{ observability_host_gid }}"
+        mode: "0755"
+      loop:
+        - datasources
+        - dashboards
+
+    - name: Check Grafana admin password is staged out-of-band
+      ansible.builtin.stat:
+        path: "{{ observability_grafana_password_file }}"
+      register: observability_grafana_password_stat
+
+    - name: Fail when Grafana password is missing but start is requested
+      ansible.builtin.fail:
+        msg: >-
+          Stage a Grafana admin password at {{ observability_grafana_password_file }}
+          (0600, owned by mapped uid {{ observability_grafana_host_uid }}) before
+          starting Grafana. Never commit or print the value.
+      when:
+        - observability_start_service | bool
+        - not observability_grafana_password_stat.stat.exists
+
+    - name: Enforce Grafana password file permissions
+      ansible.builtin.file:
+        path: "{{ observability_grafana_password_file }}"
+        owner: "{{ observability_grafana_host_uid }}"
+        group: "{{ observability_grafana_host_uid }}"
+        mode: "0600"
+      when: observability_grafana_password_stat.stat.exists
+
+    - name: Render Prometheus config
+      ansible.builtin.template:
+        src: prometheus.yml.j2
+        dest: "{{ observability_config_root }}/prometheus/prometheus.yml"
+        owner: "{{ observability_host_uid }}"
+        group: "{{ observability_host_gid }}"
+        mode: "0644"
+      notify:
+        - Reload systemd user for observability
+        - Restart observability services
+
+    - name: Render Loki config
+      ansible.builtin.template:
+        src: loki.yaml.j2
+        dest: "{{ observability_config_root }}/loki/loki.yaml"
+        owner: "{{ observability_host_uid }}"
+        group: "{{ observability_host_gid }}"
+        mode: "0644"
+      notify:
+        - Reload systemd user for observability
+        - Restart observability services
+
+    - name: Render Alloy config
+      ansible.builtin.template:
+        src: alloy.alloy.j2
+        dest: "{{ observability_config_root }}/alloy/alloy.alloy"
+        owner: "{{ observability_host_uid }}"
+        group: "{{ observability_host_gid }}"
+        mode: "0644"
+      notify:
+        - Reload systemd user for observability
+        - Restart observability services
+
+    - name: Render Grafana datasource provisioning
+      ansible.builtin.template:
+        src: datasources.yml.j2
+        dest: "{{ observability_config_root }}/grafana/provisioning/datasources/observability.yml"
+        owner: "{{ observability_host_uid }}"
+        group: "{{ observability_host_gid }}"
+        mode: "0644"
+      notify:
+        - Reload systemd user for observability
+        - Restart observability services
+
+    - name: Render Grafana dashboard provider
+      ansible.builtin.template:
+        src: dashboards.yml.j2
+        dest: "{{ observability_config_root }}/grafana/provisioning/dashboards/observability.yml"
+        owner: "{{ observability_host_uid }}"
+        group: "{{ observability_host_gid }}"
+        mode: "0644"
+      notify:
+        - Reload systemd user for observability
+        - Restart observability services
+
+    - name: Install Grafana memory-contention dashboard
+      ansible.builtin.copy:
+        src: dashboards/memory-contention.json
+        dest: "{{ observability_config_root }}/grafana/provisioning/dashboards/memory-contention.json"
+        owner: "{{ observability_host_uid }}"
+        group: "{{ observability_host_gid }}"
+        mode: "0644"
+      notify:
+        - Reload systemd user for observability
+        - Restart observability services
+
+    - name: Render observability quadlets
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "{{ observability_quadlet_dir }}/{{ item }}"
+        owner: "{{ observability_user }}"
+        group: "{{ observability_group }}"
+        mode: "0644"
+      loop:
+        - prometheus.container
+        - grafana.container
+        - loki.container
+        - alloy.container
+      notify:
+        - Reload systemd user for observability
+        - Restart observability services
+
+    - name: Enable and start node_exporter
+      ansible.builtin.systemd:
+        name: prometheus-node-exporter.service
+        enabled: true
+        state: started
+        daemon_reload: true
+      when:
+        - observability_start_service | bool
+        - not ansible_check_mode
+
+    - name: Enable and start cgroup metrics timer
+      ansible.builtin.systemd:
+        name: homelab-cgroup-metrics.timer
+        enabled: true
+        state: started
+        daemon_reload: true
+      when:
+        - observability_start_service | bool
+        - not ansible_check_mode
+
+    - name: Enable and start observability quadlets (podman_svc user manager)
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+        scope: user
+        daemon_reload: true
+      become: true
+      become_user: "{{ observability_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ observability_uid }}"
+      loop:
+        - prometheus.service
+        - grafana.service
+        - loki.service
+        - alloy.service
+      when:
+        - observability_start_service | bool
+        - not ansible_check_mode

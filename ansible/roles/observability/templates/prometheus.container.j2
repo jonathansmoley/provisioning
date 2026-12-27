@@ -1,0 +1,24 @@
+# Managed by Ansible (observability role). Rootless Prometheus, loopback-only.
+# slirp4netns:allow_host_loopback=true maps host 127.0.0.1 to 10.0.2.2.
+[Unit]
+Description=Prometheus (rootless, loopback-only)
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image={{ observability_prometheus_image }}
+ContainerName=prometheus
+Network=slirp4netns:allow_host_loopback=true
+PublishPort={{ observability_prometheus_bind }}:{{ observability_prometheus_port }}:9090
+Volume={{ observability_data_root }}/prometheus:/prometheus:Z
+Volume={{ observability_config_root }}/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro,Z
+Exec=--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.time=7d --web.listen-address=0.0.0.0:9090
+
+[Service]
+Restart=always
+RestartSec=5
+MemoryHigh={{ observability_prometheus_memory_high }}
+MemoryMax={{ observability_prometheus_memory_max }}
+
+[Install]
+WantedBy=default.target

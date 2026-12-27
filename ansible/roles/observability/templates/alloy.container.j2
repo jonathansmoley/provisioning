@@ -1,0 +1,27 @@
+# Managed by Ansible (observability role). Rootless Grafana Alloy log shipper.
+# GroupAdd=keep-groups lets the container read host journald and Caddy logs;
+# it has no inbound listener and writes only to loopback Loki at 10.0.2.2.
+[Unit]
+Description=Grafana Alloy log shipper (rootless)
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image={{ observability_alloy_image }}
+ContainerName=alloy
+Network=slirp4netns:allow_host_loopback=true
+GroupAdd=keep-groups
+Volume={{ observability_config_root }}/alloy/alloy.alloy:/etc/alloy/config.alloy:ro,Z
+Volume={{ observability_data_root }}/alloy:/var/lib/alloy/data:Z
+Volume={{ observability_journal_path }}:/var/log/journal:ro,Z
+Volume={{ observability_caddy_log_path }}:/var/log/caddy/access.log:ro,Z
+Exec=run /etc/alloy/config.alloy --storage.path=/var/lib/alloy/data
+
+[Service]
+Restart=always
+RestartSec=5
+MemoryHigh={{ observability_alloy_memory_high }}
+MemoryMax={{ observability_alloy_memory_max }}
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,18 @@
+# Managed by Ansible (observability role). All datasources are loopback-only.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    uid: homelab-prometheus
+    access: proxy
+    url: http://10.0.2.2:{{ observability_prometheus_port }}
+    isDefault: true
+    editable: false
+
+  - name: Loki
+    type: loki
+    uid: homelab-loki
+    access: proxy
+    url: http://10.0.2.2:{{ observability_loki_port }}
+    editable: false

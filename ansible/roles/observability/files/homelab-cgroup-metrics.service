@@ -1,0 +1,7 @@
+[Unit]
+Description=Emit systemd cgroup memory metrics for node_exporter textfile collector
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/homelab-cgroup-metrics.py

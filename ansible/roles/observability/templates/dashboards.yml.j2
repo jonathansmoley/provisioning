@@ -1,0 +1,14 @@
+# Managed by Ansible (observability role).
+apiVersion: 1
+
+providers:
+  - name: Homelab
+    orgId: 1
+    folder: Homelab
+    type: file
+    disableDeletion: true
+    updateIntervalSeconds: 60
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards
+      foldersFromFilesStructure: false

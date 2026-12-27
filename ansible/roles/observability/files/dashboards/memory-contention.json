@@ -1,0 +1,68 @@
+{
+  "uid": "homelab-memory-contention",
+  "title": "Homelab / Memory Contention",
+  "tags": ["homelab", "memory"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": { "list": [] },
+  "annotations": { "list": [] },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Host memory: total / available / used",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "homelab-prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "node_memory_MemTotal_bytes", "legendFormat": "total" },
+        { "refId": "B", "expr": "node_memory_MemAvailable_bytes", "legendFormat": "available" },
+        { "refId": "C", "expr": "node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes", "legendFormat": "used" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "bytes", "custom": { "drawStyle": "line" } } },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom" } }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Cgroup memory usage (per service)",
+      "description": "Per-cgroup current memory. Watch Ollama against its MemoryHigh=10G / MemoryMax=12G cgroup budget (ADR 0003 #19).",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "homelab-prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "topk(12, homelab_cgroup_memory_current_bytes)", "legendFormat": "{{cgroup}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "bytes", "custom": { "drawStyle": "line" } } },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom" } }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Cgroup memory limit vs usage (Ollama + quadlets)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "homelab-prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "homelab_cgroup_memory_max_bytes{cgroup=~\".*ollama.*\"}", "legendFormat": "ollama memory.max" },
+        { "refId": "B", "expr": "homelab_cgroup_memory_current_bytes{cgroup=~\".*ollama.*\"}", "legendFormat": "ollama current" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "bytes", "custom": { "drawStyle": "line" } } },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom" } }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Load average and swap used",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "homelab-prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "node_load1", "legendFormat": "load1" },
+        { "refId": "B", "expr": "node_load5", "legendFormat": "load5" },
+        { "refId": "C", "expr": "(node_memory_SwapTotal_bytes - node_memory_SwapFree_bytes)", "legendFormat": "swap used" }
+      ],
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line" } } },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom" } }
+    }
+  ]
+}

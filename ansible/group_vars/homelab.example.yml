@@ -44,3 +44,9 @@ runtime_substrate_enabled: false
 # Stage internal-CA TLS cert/key on host before enabling start; no secrets in git.
 openbao_enabled: false
 openbao_start_service: false
+
+# Loopback-only observability stack (ADR 0003 #19, homelab #33). Disabled by
+# default. Stage the Grafana admin password out-of-band before starting:
+# /home/podman_svc/observability/grafana/admin-password (0600, mapped uid 231543).
+observability_enabled: false
+observability_start_service: false
