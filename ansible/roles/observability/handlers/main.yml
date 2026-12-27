@@ -1,0 +1,44 @@
+---
+- name: Reload systemd user for observability
+  ansible.builtin.systemd:
+    daemon_reload: true
+    scope: user
+  become: true
+  become_user: "{{ observability_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ observability_uid }}"
+
+# The Debian package enables and starts node_exporter on install with an empty
+# ARGS, so config changes must always restart it once enabled.
+- name: Restart node_exporter
+  ansible.builtin.systemd:
+    name: prometheus-node-exporter.service
+    state: restarted
+    daemon_reload: true
+  when: not ansible_check_mode
+
+- name: Restart cgroup metrics timer
+  ansible.builtin.systemd:
+    name: homelab-cgroup-metrics.timer
+    state: restarted
+    daemon_reload: true
+  when: not ansible_check_mode
+
+- name: Restart observability services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: restarted
+    scope: user
+    daemon_reload: true
+  become: true
+  become_user: "{{ observability_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ observability_uid }}"
+  loop:
+    - prometheus.service
+    - grafana.service
+    - loki.service
+    - alloy.service
+  when:
+    - not ansible_check_mode
+    - observability_start_service | bool

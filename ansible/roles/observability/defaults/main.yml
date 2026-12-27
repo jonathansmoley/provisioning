@@ -1,0 +1,86 @@
+---
+# Public-safe defaults for the observability stack (ADR 0003 #19, homelab #33).
+# Disabled by default; enable in gitignored group_vars/homelab.yml only after
+# operator review. All listeners are loopback-only; no firewall/overlay changes.
+observability_enabled: false
+
+# Safety gate: start services only after operator reviews rendered config.
+observability_start_service: false
+
+observability_user: podman_svc
+observability_group: podman_svc
+observability_uid: 104
+observability_gid: 987
+observability_quadlet_dir: /home/podman_svc/.config/containers/systemd
+observability_config_root: /home/podman_svc/observability
+observability_data_root: /var/lib/observability
+
+# Rootless Podman uid_map: container 0 -> podman_svc (104), container N (>=1)
+# -> subuid_start + (N - 1). Image users are pinned to exact numeric UIDs.
+observability_subuid_start: 231072
+observability_prometheus_uid: 65534
+observability_grafana_uid: 472
+observability_loki_uid: 10001
+observability_alloy_uid: 0
+observability_prometheus_host_uid: "{{ (observability_subuid_start - 1) + (observability_prometheus_uid | int) }}"
+observability_grafana_host_uid: "{{ (observability_subuid_start - 1) + (observability_grafana_uid | int) }}"
+observability_loki_host_uid: "{{ (observability_subuid_start - 1) + (observability_loki_uid | int) }}"
+observability_alloy_host_uid: >-
+  {{ observability_uid if (observability_alloy_uid | int) == 0
+     else (observability_subuid_start - 1) + (observability_alloy_uid | int) }}
+# Data root is managed by podman_svc; per-service subdirectories are chowned
+# to the mapped container UID so image entrypoints never hit permission errors.
+observability_host_uid: "{{ observability_uid }}"
+observability_host_gid: "{{ observability_gid }}"
+
+# Host metrics exporter (native Debian package; loopback only, cgroup metrics
+# give per-service memory contention visibility alongside Ollama's cgroup).
+observability_node_exporter_package: prometheus-node-exporter
+observability_textfile_dir: /var/lib/prometheus/node-exporter
+observability_cgroup_exporter_path: /usr/local/bin/homelab-cgroup-metrics.py
+observability_node_exporter_args: >-
+  --web.listen-address=127.0.0.1:9100
+  --collector.textfile.directory={{ observability_textfile_dir }}
+  --collector.cpu
+  --collector.meminfo
+  --collector.filesystem
+  --collector.loadavg
+  --collector.netdev
+  --collector.time
+  --collector.uname
+  --collector.stat
+  --collector.vmstat
+
+# Loopback binds only. Grafana/Prometheus are operator-only via NetBird SSH
+# port-forward; Loki and Alloy are internal to the Podman network.
+observability_prometheus_bind: 127.0.0.1
+observability_prometheus_port: 9090
+observability_grafana_bind: 127.0.0.1
+observability_grafana_port: 3000
+observability_loki_port: 3100
+observability_network_name: observability
+
+# Pinned by digest (public image references only).
+observability_prometheus_image: "docker.io/prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c"
+observability_grafana_image: "docker.io/grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7"
+observability_loki_image: "docker.io/grafana/loki:3.6.24@sha256:d17f748c4d41d613de015ffff0c1625f135dd1a0c21a2df88541c7448c4b043c"
+observability_alloy_image: "docker.io/grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74"
+
+# Budgeted to coexist with Ollama MemoryHigh=10G / MemoryMax=12G on 30 GiB.
+observability_prometheus_memory_high: "512M"
+observability_prometheus_memory_max: "1G"
+observability_grafana_memory_high: "256M"
+observability_grafana_memory_max: "512M"
+observability_loki_memory_high: "512M"
+observability_loki_memory_max: "1G"
+observability_alloy_memory_high: "128M"
+observability_alloy_memory_max: "256M"
+
+# Grafana admin password is staged out-of-band by the operator (0600, root or
+# podman_svc); the role asserts presence but never generates or commits it.
+observability_grafana_password_file: "{{ observability_config_root }}/grafana/admin-password"
+
+# Host log sources for Alloy. podman_svc is added to systemd-journal/caddy
+# groups so the rootless container can read them with GroupAdd=keep-groups.
+observability_journal_path: /var/log/journal
+observability_caddy_log_path: /var/log/caddy/access.log

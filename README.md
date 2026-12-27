@@ -237,6 +237,15 @@ systemd unit) but **never writes tunnel credentials**. It is disabled by default
 Ingress is rendered from vars and must contain only public hostnames (no
 `*.internal`, no admin paths). Metrics bind loopback only.
 
+## Observability
+
+The `observability` role deploys a loopback-only Prometheus, Grafana, Loki,
+Alloy, and `node_exporter` stack under `podman_svc` (homelab #33). It is
+disabled by default; see [docs/observability-pattern.md](docs/observability-pattern.md)
+for the `10.0.2.2` host-loopback mapping, cgroup memory textfile exporter,
+ACLs for journald/Caddy logs, Grafana password staging, and operator-only SSH
+port-forward access. No public, overlay, or LAN listener is opened.
+
 ## Secrets
 
 SOPS/age is the target. Until the first secret exists, keep secret placeholders

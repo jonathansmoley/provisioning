@@ -1,0 +1,27 @@
+// Managed by Ansible (observability role). Ships host journald + Caddy access
+// logs to the loopback-only Loki instance. No external network destination.
+
+local.file_match "caddy" {
+  path_targets = [{
+    __path__ = "{{ observability_caddy_log_path }}",
+    job      = "caddy",
+  }]
+}
+
+loki.source.file "caddy" {
+  targets    = local.file_match.caddy.targets
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.source.journal "system" {
+  max_age    = "12h"
+  path       = "{{ observability_journal_path }}"
+  labels     = { job = "journald" }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://10.0.2.2:{{ observability_loki_port }}/loki/api/v1/push"
+  }
+}

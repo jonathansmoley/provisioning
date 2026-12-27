@@ -1,0 +1,24 @@
+# Managed by Ansible (observability role). Rootless single-node Loki,
+# loopback-only with 7-day filesystem retention.
+[Unit]
+Description=Loki log store (rootless, loopback-only)
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image={{ observability_loki_image }}
+ContainerName=loki
+Network=slirp4netns:allow_host_loopback=true
+PublishPort=127.0.0.1:{{ observability_loki_port }}:3100
+Volume={{ observability_data_root }}/loki:/loki:Z
+Volume={{ observability_config_root }}/loki/loki.yaml:/etc/loki/loki.yaml:ro,Z
+Exec=-config.file=/etc/loki/loki.yaml
+
+[Service]
+Restart=always
+RestartSec=5
+MemoryHigh={{ observability_loki_memory_high }}
+MemoryMax={{ observability_loki_memory_max }}
+
+[Install]
+WantedBy=default.target
