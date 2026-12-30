@@ -1,7 +1,7 @@
 # Managed by Ansible (openbao role). No secrets here.
 # ADR 0004: PebbleDB, Shamir default (no seal stanza), loopback TLS.
 
-ui = false
+ui = {{ openbao_ui_enabled | bool | lower }}
 disable_mlock = {{ openbao_disable_mlock | bool | lower }}
 
 storage "pebbledb" {

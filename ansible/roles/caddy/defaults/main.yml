@@ -11,6 +11,8 @@ caddy_public_port: 8080
 caddy_public_upstream: 127.0.0.1:4321
 
 caddy_internal_bind_addresses: []
+# Each site: name, upstream, and optional tls_insecure_skip_verify (bool) for
+# loopback HTTPS upstreams using an internal-CA certificate.
 caddy_internal_sites: []
 
 caddy_cache_immutable: "public, max-age=31536000, immutable"

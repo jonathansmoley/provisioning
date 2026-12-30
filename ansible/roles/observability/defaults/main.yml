@@ -57,6 +57,9 @@ observability_prometheus_bind: 127.0.0.1
 observability_prometheus_port: 9090
 observability_grafana_bind: 127.0.0.1
 observability_grafana_port: 3000
+# Optional, used only when Grafana is fronted by a NetBird-only Caddy vhost.
+observability_grafana_domain: ""
+observability_grafana_root_url: ""
 observability_loki_port: 3100
 observability_network_name: observability
 

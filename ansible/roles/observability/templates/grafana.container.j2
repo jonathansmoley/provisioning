@@ -1,6 +1,7 @@
 # Managed by Ansible (observability role). Rootless Grafana, loopback-only.
 # Admin password is read from a root/mapped-uid 0600 file, never from env vars
-# or Git; no anonymous access and no public/overlay listener.
+# or Git; no anonymous access and no public/overlay listener of its own
+# (overlay access is via the NetBird-only Caddy *.internal vhost).
 [Unit]
 Description=Grafana (rootless, loopback-only)
 Wants=network-online.target
@@ -15,6 +16,12 @@ Volume={{ observability_data_root }}/grafana:/var/lib/grafana:Z
 Volume={{ observability_config_root }}/grafana/provisioning:/etc/grafana/provisioning:ro,Z
 Volume={{ observability_grafana_password_file }}:/run/grafana/admin-password:ro,Z
 Environment=GF_SERVER_HTTP_PORT=3000
+{% if observability_grafana_domain | default('') | length > 0 %}
+Environment=GF_SERVER_DOMAIN={{ observability_grafana_domain }}
+{% endif %}
+{% if observability_grafana_root_url | default('') | length > 0 %}
+Environment=GF_SERVER_ROOT_URL={{ observability_grafana_root_url }}
+{% endif %}
 Environment=GF_SECURITY_ADMIN_PASSWORD__FILE=/run/grafana/admin-password
 Environment=GF_AUTH_ANONYMOUS_ENABLED=false
 Environment=GF_ANALYTICS_REPORTING_ENABLED=false

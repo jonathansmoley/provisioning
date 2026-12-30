@@ -15,6 +15,10 @@ caddy_internal_bind_addresses:
 caddy_internal_sites:
   - name: ollama.internal
     upstream: 127.0.0.1:11434
+  # Optional for loopback HTTPS upstreams with an internal-CA certificate:
+  # - name: openbao.internal
+  #   upstream: https://127.0.0.1:8200
+  #   tls_insecure_skip_verify: true
 
 portfolio_user: portfolio
 portfolio_group: portfolio
@@ -44,9 +48,14 @@ runtime_substrate_enabled: false
 # Stage internal-CA TLS cert/key on host before enabling start; no secrets in git.
 openbao_enabled: false
 openbao_start_service: false
+# Enable the UI only when fronted by a NetBird-only Caddy *.internal vhost.
+openbao_ui_enabled: false
 
 # Loopback-only observability stack (ADR 0003 #19, homelab #33). Disabled by
 # default. Stage the Grafana admin password out-of-band before starting:
 # /home/podman_svc/observability/grafana/admin-password (0600, mapped uid 231543).
 observability_enabled: false
 observability_start_service: false
+# Optional when Grafana is fronted by a NetBird-only Caddy *.internal vhost.
+observability_grafana_domain: ""
+observability_grafana_root_url: ""

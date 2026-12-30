@@ -45,6 +45,10 @@ openbao_memory_max: "512M"
 # for the containerized rootless deployment. The host data dir remains 0700.
 openbao_disable_mlock: true
 
+# UI is off by default. Enable only when the API/UI is fronted by a Caddy
+# *.internal vhost bound exclusively to the NetBird overlay address.
+openbao_ui_enabled: false
+
 # Enables Shamir 5/3 break-glass root-token regeneration on the loopback-only
 # listener (RB-010 section 5). Never enable on a non-loopback listener.
 openbao_allow_unauthed_generate_root: true

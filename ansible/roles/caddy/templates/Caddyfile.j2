@@ -9,7 +9,15 @@
 https://{{ site.name }} {
 	bind {{ caddy_internal_bind_addresses | join(' ') }}
 	tls internal
+{% if site.tls_insecure_skip_verify | default(false) | bool %}
+	reverse_proxy {{ site.upstream }} {
+		transport http {
+			tls_insecure_skip_verify
+		}
+	}
+{% else %}
 	reverse_proxy {{ site.upstream }}
+{% endif %}
 }
 
 {% endfor %}
